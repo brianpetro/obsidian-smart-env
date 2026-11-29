@@ -1,7 +1,7 @@
 import { collection_tool_action_schemas } from '../../utils/collection_tool_action_schemas.js';
 
 // Keep the query/document contract ahead of query-only actions bundled by other plugins.
-export const version = '3.1.5';
+export const version = '3.1.6';
 
 /**
  * Retrieve exactly the supplied query and/or hypothetical document.
@@ -122,7 +122,7 @@ export const tool = {
   description:
     'Use for semantic discovery when the request is expressed as a topic, question, or concept and no exact source or block key is known.'
     + ' Accepts query, hypothetical_document, or both. If document retrieval fails after query retrieval succeeds, query-only results are returned. Returns ranked keys, scores, and optional content without calling a chat model.'
-    + ' Do not use to read a known key or find items related to a known source; use smart_source_read, smart_block_read, or smart_connections_list.',
+    + ' Do not use to read a known key or find items related to a known source; use smart_read or smart_connections_list.',
 
   when({ env }) {
     return Boolean(env.lookup_lists && env.smart_sources);
