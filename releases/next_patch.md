@@ -44,3 +44,6 @@ Improved: Add menu styles and enhance menu item title formatting with hotkeys
 
 
 Improved: Enhance error handling in smart_block_read and smart_source_read functions
+
+
+Replaced: smart_block_read and smart_source_read actions with a unified read method in Connect Pro
