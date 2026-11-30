@@ -161,9 +161,9 @@ export class SmartFuzzySuggestModal extends FuzzySuggestModal {
   }
   get_suggestions() {
     if(this.suggestions?.length) {
-      this.suggestions = this.filter_suggestions(this.suggestions);
-      if(this.suggestions.length > 0) {
-        return this.suggestions;
+      const suggestions = this.filter_suggestions(this.suggestions);
+      if(suggestions.length > 0) {
+        return suggestions;
       }
     }
     if(this.default_suggest_action_keys?.length) {
