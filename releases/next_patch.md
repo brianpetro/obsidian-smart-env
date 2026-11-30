@@ -47,3 +47,6 @@ Improved: Enhance error handling in smart_block_read and smart_source_read funct
 
 
 Replaced: smart_block_read and smart_source_read actions with a unified read method in Connect Pro
+
+
+Improved: fuzzy suggest items should re-appear in the suggestions when removed fromm the selection (ex. Context items in context builder)
