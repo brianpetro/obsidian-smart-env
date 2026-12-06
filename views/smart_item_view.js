@@ -16,6 +16,43 @@ export class SmartItemView extends ItemView {
     super(leaf);
     this.app = plugin.app;
     this.plugin = plugin;
+
+    const on_keydown = (event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229
+        || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      const workspace = this.app.workspace;
+      if (workspace.activeLeaf !== this.leaf || this.leaf.view !== this) return;
+      const root = this.leaf.getRoot();
+      if (!root || root !== workspace.rootSplit && root !== workspace.floatingSplit) return;
+      const container = this.containerEl;
+      const doc = container.ownerDocument;
+      const target = event.target?.nodeType === 3 ? event.target.parentElement : event.target;
+      if (!container.isConnected || !target || target.ownerDocument !== doc || doc.hasFocus?.() === false) return;
+      if (target === doc.body) {
+        if (doc.activeElement !== target) return;
+      } else if (!container.contains(target)) return;
+      for (let node = target; node; node = node.parentElement) {
+        if (['INPUT', 'TEXTAREA', 'SELECT'].includes(node.tagName)
+          || node.isContentEditable || node.hasAttribute?.('contenteditable')
+          || ['textbox', 'searchbox', 'combobox', 'dialog', 'alertdialog', 'menu', 'listbox'].includes(node.getAttribute?.('role'))) return;
+        if (node === container) break;
+      }
+      // Keep unclaimed Escape out of Obsidian's window-level last-note fallback.
+      // Same-document handlers (for example Graph) must still see an unprevented event.
+      event.stopPropagation();
+    };
+    let owner_document;
+    const bind_document = () => {
+      owner_document?.removeEventListener('keydown', on_keydown);
+      owner_document = this.containerEl.ownerDocument;
+      owner_document.addEventListener('keydown', on_keydown);
+    };
+    bind_document();
+    const off_migration = this.containerEl.onWindowMigrated(bind_document);
+    this.register(() => {
+      owner_document.removeEventListener('keydown', on_keydown);
+      off_migration();
+    });
   }
 
   /**
