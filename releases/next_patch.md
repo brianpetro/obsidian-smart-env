@@ -50,3 +50,6 @@ Replaced: smart_block_read and smart_source_read actions with a unified read met
 
 
 Improved: fuzzy suggest items should re-appear in the suggestions when removed fromm the selection (ex. Context items in context builder)
+
+
+Added: scoped hotkeys for inbox review and updated tests for menu actions
