@@ -330,7 +330,7 @@ function add_item(menu_ctx) {
   if (typeof menu_ctx.menu?.addItem !== 'function') return;
 
   const title = get_title(menu_ctx);
-  const hotkey = get_command_hotkey(menu_ctx);
+  const hotkey = get_hotkey(menu_ctx);
   const icon = get_icon(menu_ctx);
   const disabled = get_disabled(menu_ctx);
   const order = get_menu_order(menu_ctx);
@@ -368,6 +368,13 @@ function build_menu_title(menu_ctx, item, title, hotkey) {
   container.append(title, ' ', shortcut);
   fragment.append(container);
   return fragment;
+}
+
+/** Explicit local labels use the existing menu context; absent labels retain native formatting. */
+function get_hotkey(menu_ctx) {
+  if (typeof menu_ctx.menu_spec.hotkey === 'undefined') return get_command_hotkey(menu_ctx);
+  const label = get_value(menu_ctx.menu_spec.hotkey, menu_ctx);
+  return typeof label === 'string' ? label : '';
 }
 
 /** Native formatting follows the current custom/default binding, including a cleared hotkey. */

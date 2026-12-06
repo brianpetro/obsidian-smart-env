@@ -136,6 +136,9 @@ export const commands = {
     },
   },
 };
+export const scoped_hotkeys = {
+  'inbox:review': [{ modifiers: ['Mod'], key: 'ArrowDown' }],
+};
 export const ribbon_icons = {
   launch: {
     icon_name: 'rocket',
@@ -378,6 +381,14 @@ test('actions config includes commands when exported', async t => {
   const cfg = await import(pathToFileURL(mod_path).href);
   const { launch } = cfg.smart_env_config.actions;
   t.is(typeof launch.commands.launch.register_when, 'function');
+});
+
+test('actions config includes scoped hotkeys when exported', async t => {
+  const mod_path = path.join(tmp_root, 'smart_env.config.js');
+  const cfg = await import(pathToFileURL(mod_path).href);
+  t.deepEqual(cfg.smart_env_config.actions.launch.scoped_hotkeys, {
+    'inbox:review': [{ modifiers: ['Mod'], key: 'ArrowDown' }],
+  });
 });
 
 test('actions config includes ribbon icons when exported', async t => {

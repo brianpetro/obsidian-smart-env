@@ -449,6 +449,32 @@ test('command menus use the current native shortcut label without changing direc
   t.is(f.render().title, 'Run');
 });
 
+test('explicit menu shortcut labels use the current context and take precedence over commands', (t) => {
+  const f = create_command_menu();
+  f.labels.set('test-plugin:run', 'Ctrl+P');
+  f.action.menus['test:menu'].hotkey = 'Ctrl+Down';
+  t.is(menu_title_text(f.render()), 'Run Ctrl+Down');
+  f.action.menus['test:menu'].hotkey = function() {
+    t.is(this.env, f.env);
+    t.is(this.scope.env, f.env);
+    t.is(this.action_key, 'run_action');
+    return 'Ctrl+Shift+A';
+  };
+  t.is(menu_title_text(f.render()), 'Run Ctrl+Shift+A');
+  t.deepEqual(f.lookups, []);
+});
+
+test('an explicit empty menu shortcut suppresses command fallback without affecting execution', async (t) => {
+  const f = create_command_menu();
+  f.labels.set('test-plugin:run', 'Ctrl+P');
+  f.action.menus['test:menu'].hotkey = () => '';
+  const item = f.render();
+  t.is(item.title, 'Run');
+  t.deepEqual(f.lookups, []);
+  await item.on_click();
+  t.is(f.calls.length, 1);
+});
+
 test('native hotkey formatting stays intact and does not enable a disabled menu action', async (t) => {
   const f = create_command_menu();
   f.labels.set('test-plugin:run', '\u2318\u21e7P');
