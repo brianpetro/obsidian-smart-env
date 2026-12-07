@@ -32,6 +32,7 @@ export async function copy_to_clipboard(params = {}) {
     unavailable_event_key: 'context:clipboard_copy_unavailable',
   });
   if (!copied) return false;
+  this.record_usage();
 
   const message = format_stats_message({
     item_count: context_items.length,

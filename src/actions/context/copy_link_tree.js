@@ -29,6 +29,7 @@ export async function context_copy_link_tree(params = {}) {
     unavailable_event_key: 'context:clipboard_copy_unavailable',
   });
   if (!copied) return false;
+  this.record_usage();
 
   this.emit_event('context:link_tree_copied', {
     level: 'info',
