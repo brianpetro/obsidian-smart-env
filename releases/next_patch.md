@@ -56,3 +56,6 @@ Added: scoped hotkeys for inbox review and updated tests for menu actions
 
 
 Improved: prevent unexpected tab navigation when pressing escape in item views when in thhe main workspace area. (Adds Escape key handling in SmartItemView and created corresponding tests)
+
+
+Added: record usage tracking after successful copy actions in context_copy_link_tree and copy_to_clipboard functions, along with corresponding tests.
