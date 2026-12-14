@@ -59,3 +59,6 @@ Improved: prevent unexpected tab navigation when pressing escape in item views w
 
 
 Added: record usage tracking after successful copy actions in context_copy_link_tree and copy_to_clipboard functions, along with corresponding tests.
+
+
+Added: implement session management for OAuth tokens, including binding and cleanup of session markers.
