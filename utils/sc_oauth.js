@@ -20,6 +20,8 @@ const CLIENT_ID = 'smart-plugins-op';
 const CLIENT_SECRET = 'smart-plugins-op-secret';
 const ACCESS_TOKEN_SECRET_ID = 'smart-plugins-oauth-access';
 const REFRESH_TOKEN_SECRET_ID = 'smart-plugins-oauth-refresh';
+// Sibling plugin bundles share the same environment. Keep this marker in memory only.
+const oauth_session = Symbol.for('smart_plugins.oauth_session');
 const LEGACY_OAUTH_SUFFIX = '_smart_plugins_oauth_';
 
 /**
@@ -86,6 +88,23 @@ function get_legacy_oauth_token_ids(env) {
  */
 export function get_smart_plugins_token(env) {
   return env.smart_secrets?.get_by_id(ACCESS_TOKEN_SECRET_ID) || '';
+}
+
+// Only a successful refresh can carry the same marker to a different access token.
+function bind_oauth_session(env, token, session = Symbol()) {
+  const refresh_token = get_refresh_token(env);
+  env[oauth_session] = candidate => candidate === token && get_refresh_token(env) === refresh_token ? session : null;
+  return session;
+}
+
+/** Opaque continuity marker for deferred user actions. Never included in events or settings. */
+export function get_smart_plugins_session(env) {
+  const token = get_smart_plugins_token(env);
+  if (!token) {
+    delete env[oauth_session];
+    return null;
+  }
+  return env[oauth_session]?.(token) ?? bind_oauth_session(env, token);
 }
 
 function get_refresh_token(env) {
@@ -185,6 +204,7 @@ function migrate_token(env, secret_id, temporary_id, legacy_id) {
  * @returns {void}
  */
 export function clear_smart_plugins_tokens(env) {
+  delete env[oauth_session];
   const temporary_ids = get_temporary_oauth_token_ids(env);
   const legacy_ids = get_legacy_oauth_token_ids(env);
 
@@ -255,6 +275,7 @@ export async function exchange_code_for_tokens(code, env) {
   if (!access_token) {
     throw new Error('No access_token in response');
   }
+  delete env[oauth_session];
   set_oauth_tokens(env, { access_token, refresh_token });
 }
 
@@ -267,6 +288,7 @@ export async function exchange_code_for_tokens(code, env) {
 export async function refresh_tokens_if_needed(env) {
   const refresh_token = get_refresh_token(env);
   if (!refresh_token) return false;
+  const session = get_smart_plugins_session(env);
 
   const url = `${get_smart_server_url()}/auth/oauth_exchange2`;
   const resp = await requestUrl({
@@ -284,11 +306,14 @@ export async function refresh_tokens_if_needed(env) {
     return false;
   }
   const { access_token, refresh_token: next_refresh_token } = resp.json;
-  if (!access_token) return false;
+  // A logout, sign-in or later refresh can supersede this request while it is in flight.
+  if (!access_token || refresh_token !== get_refresh_token(env)
+      || session !== get_smart_plugins_session(env)) return false;
 
   set_oauth_tokens(env, {
     access_token,
     refresh_token: next_refresh_token,
   });
+  if (session) bind_oauth_session(env, access_token, session);
   return true;
 }
