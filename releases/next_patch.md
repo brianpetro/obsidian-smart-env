@@ -62,3 +62,11 @@ Added: record usage tracking after successful copy actions in context_copy_link_
 
 
 Added: implement session management for OAuth tokens, including binding and cleanup of session markers.
+
+
+Refactor smart plugins management and enhance catalog functionality
+- Removed unused functions and consolidated plugin state management in smart_plugins.js.
+- Introduced smart_plugins_catalog.js to handle plugin catalog operations, including fetching and merging plugin data.
+- Enhanced smart_plugins_state.js with new functions for resolving installed plugin types and verifying plugin files.
+- Updated tests to reflect changes in plugin enable/disable behavior and added tests for new functionality.
+- Improved OAuth token management in sc_oauth.js to ensure proper handling of refresh tokens during login.
