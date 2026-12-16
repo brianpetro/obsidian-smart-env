@@ -1,45 +1,10 @@
 import test from 'ava';
+import * as catalog from '../../utils/smart_plugins_catalog.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import {
-  compute_plugin_list_item_state,
-  get_install_enable_behavior,
-  infer_installed_plugin_type,
-  pro_plugin_ids_without_pro_in_name,
-  should_offer_plugin_update,
-  should_signal_outdated_env_compatibility,
-} from '../../utils/smart_plugins_state.js';
-
-function compare_versions(left = '', right = '') {
-  const left_parts = String(left || '').split('.').map((part) => Number(part) || 0);
-  const right_parts = String(right || '').split('.').map((part) => Number(part) || 0);
-  const length = Math.max(left_parts.length, right_parts.length);
-
-  for (let i = 0; i < length; i += 1) {
-    const left_value = left_parts[i] || 0;
-    const right_value = right_parts[i] || 0;
-    if (left_value === right_value) continue;
-    return left_value > right_value ? 1 : -1;
-  }
-
-  return 0;
-}
-
-function normalize_positive_epoch_ms(value) {
-  const numeric_value = Number(value);
-  if (!Number.isFinite(numeric_value) || numeric_value <= 0) {
-    return null;
-  }
-  return Math.round(numeric_value);
-}
-
-function should_block_pro_install(params = {}) {
-  return String(params.item_type || '').trim() === 'pro'
-    && params.is_entitled !== true
-  ;
-}
+import * as state from '../../utils/smart_plugins_state.js';
 
 function load_plugin_list_item(params = {}) {
   const dir_name = path.dirname(fileURLToPath(import.meta.url));
@@ -70,9 +35,6 @@ function load_plugin_list_item(params = {}) {
     Array,
     JSON,
     Math,
-    build_plugin_file_record: params.build_plugin_file_record || (() => ({})),
-    compare_versions,
-    compute_plugin_list_item_state,
     convert_to_time_ago() {
       return 'ago';
     },
@@ -80,27 +42,11 @@ function load_plugin_list_item(params = {}) {
       return 'soon';
     },
     emit_store_event() {},
-    disable_plugin: params.disable_plugin || (async () => {}),
-    enable_plugin: params.enable_plugin || (async () => {}),
-    fetch_plugin_file: params.fetch_plugin_file || (async () => ({})),
-    get_install_enable_behavior,
-    get_smart_plugins_token() {
-      return params.auth_token || '';
-    },
-    infer_installed_plugin_type,
-    install_file_names: ['manifest.json', 'main.js', 'styles.css'],
-    normalize_positive_epoch_ms,
-    normalize_release_version(value) {
-      const normalized_value = String(value || '').trim();
-      return normalized_value.replace(/^v/i, '');
-    },
-    pro_plugin_ids_without_pro_in_name,
+    get_smart_plugins_session() { return null; },
+    run_action_entry: params.run_action_entry,
+    ...catalog,
+    ...state,
     PRO_PLUGINS_URL: 'https://smartconnections.app/pro-plugins/',
-    requestUrl: params.request_url || (async () => ({ json: {} })),
-    should_block_pro_install,
-    should_offer_plugin_update,
-    should_signal_outdated_env_compatibility,
-    write_files_with_adapter: params.write_files_with_adapter || (async () => {}),
     window: {
       open(url, target) {
         open_calls.push({ url, target });
@@ -151,6 +97,7 @@ function create_env(params = {}) {
   ;
 
   return {
+    _smart_plugins_catalog: { session: null, result: { catalog: [] } },
     plugin_states: env_plugin_state
       ? { [plugin_id]: env_plugin_state }
       : {},
@@ -383,7 +330,7 @@ test('PluginListItem control copy covers every state with consistent runtime lab
   ]);
   t.deepEqual(text_for(entitled_item, 'core_installed', 'pro'), [
     'Core installed',
-    'Install Pro',
+    'Replace Core with Pro',
   ]);
   t.deepEqual(text_for(entitled_item, 'can_install_core_only'), [
     'Install Core',
@@ -417,14 +364,14 @@ test('PluginListItem uses toggles for install and enable controls', (t) => {
   t.deepEqual(
     JSON.parse(JSON.stringify(guest_item.get_track_control_specs('core'))),
     [
-      { type: 'toggle', item_type: 'core', value: false, text: 'Install Core' },
+      { type: 'toggle', action: 'install', item_type: 'core', value: false, text: 'Install Core' },
     ]
   );
   t.deepEqual(
     JSON.parse(JSON.stringify(guest_item.get_track_control_specs('pro'))),
     [
       { type: 'status', text: 'Requires Pro' },
-      { type: 'toggle', item_type: 'pro', value: false, text: 'Install Pro', disabled: true },
+      { type: 'toggle', action: 'install', item_type: 'pro', value: false, text: 'Install Pro', disabled: true },
     ]
   );
   t.deepEqual(
@@ -563,92 +510,70 @@ test('PluginListItem exposes icon, release metadata, and listing links', (t) => 
   );
 });
 
-test('toggling an enabled plugin off defers disable until reload', async (t) => {
-  const emitted_events = [];
-  const load_manifest_calls = [];
-  const save_config_calls = [];
-  const disable_calls = [];
+// The configured acceptance harness exercises persistence, runtime identity,
+// catalog checks and the providers. Keep the VM tests at the row boundary.
+test('the installed toggle sends the explicit choice for the clicked track', async (t) => {
+  const calls = [];
   const { PluginListItem } = load_plugin_list_item({
-    disable_plugin: async (app, plugin_id) => {
-      disable_calls.push(plugin_id);
-      app.plugins.enabledPlugins.delete(plugin_id);
-      app.plugins.requestSaveConfig();
+    run_action_entry: async (scope, key, args) => {
+      t.is(scope, env);
+      calls.push([key, args]);
+      return { ...args, changed: true, reload_required: !args.enabled };
     },
   });
   const env = create_env({
     installed_manifest: { id: 'smart-connections', name: 'Smart Connections', version: '1.0.0' },
-    enabled: true,
-    loaded_version: '1.0.0',
-    env_plugin_state: 'loaded',
-    emitted_events,
-    load_manifest_calls,
-    save_config_calls,
+    enabled: true, env_plugin_state: 'loaded',
   });
-  const item = new PluginListItem(
-    env,
-    create_group_plugins({ core_version: '1.0.0' }),
-    {}
-  );
-
-  t.true(await item.handle_toggle('core', false));
-  t.deepEqual(disable_calls, ['smart-connections']);
-  t.deepEqual(save_config_calls, ['smart-connections']);
-  t.is(load_manifest_calls.length, 0);
-  t.false(env.obsidian_app.plugins.enabledPlugins.has('smart-connections'));
-  t.true(env.pending_plugin_disables['smart-connections']);
-  t.is(item.get_track_state('core')?.control_state, 'deferred');
-  t.deepEqual(
-    JSON.parse(JSON.stringify(item.get_track_control_specs('core'))),
-    [
-      { type: 'button', action: 'restart_obsidian', text: 'Reload required to disable', variant: 'primary' },
-      { type: 'toggle', item_type: 'core', value: false, text: 'Enabled' },
-    ]
-  );
-
-  const completed_event = emitted_events.find(({ event_key }) => {
-    return event_key === 'smart_plugins:disable_completed';
-  });
-  t.truthy(completed_event);
-  t.is(completed_event.event.level, 'attention');
-  t.is(completed_event.event.btn_callback, 'app:reload');
-  t.true(completed_event.event.message.includes('after reloading Obsidian'));
-  t.true(emitted_events.some(({ event_key }) => event_key === 'smart_plugins:store_refresh'));
+  const item = new PluginListItem(env, create_group_plugins());
+  t.true(await item.handle_track_action('core', 'disable'));
+  t.true(await item.handle_track_action('core', 'enable'));
+  t.deepEqual(JSON.parse(JSON.stringify(calls)), [false, true].map(enabled => [
+    'env_set_smart_plugin_enabled', { plugin_id: 'smart-connections', item_type: 'core', enabled },
+  ]));
 });
 
-test('toggling a pending disable back on restores config without reloading the plugin', async (t) => {
-  const save_config_calls = [];
-  const enable_calls = [];
-  const { PluginListItem } = load_plugin_list_item({
-    disable_plugin: async (app, plugin_id) => {
-      app.plugins.enabledPlugins.delete(plugin_id);
-      app.plugins.requestSaveConfig();
-    },
-    enable_plugin: async (app, plugin_id) => {
-      enable_calls.push(plugin_id);
-      app.plugins.enabledPlugins.add(plugin_id);
-    },
-  });
+test('a pending disable keeps the reload affordance and shows the saved toggle off', (t) => {
   const env = create_env({
     installed_manifest: { id: 'smart-connections', name: 'Smart Connections', version: '1.0.0' },
-    enabled: true,
-    loaded_version: '1.0.0',
-    env_plugin_state: 'loaded',
-    save_config_calls,
+    enabled: false, loaded_version: '1.0.0', env_plugin_state: 'loaded',
   });
-  const item = new PluginListItem(
-    env,
-    create_group_plugins({ core_version: '1.0.0' }),
-    {}
-  );
+  const { PluginListItem } = load_plugin_list_item();
+  const item = new PluginListItem(env, create_group_plugins());
+  t.is(item.get_track_state('core')?.control_state, 'deferred');
+  t.deepEqual(JSON.parse(JSON.stringify(item.get_track_control_specs('core'))), [
+    { type: 'button', action: 'restart_obsidian', text: 'Reload required to disable', variant: 'primary' },
+    { type: 'toggle', item_type: 'core', value: false, text: 'Enabled' },
+  ]);
+});
 
-  await item.handle_toggle('core', false);
-  t.true(await item.handle_toggle('core', true));
+test('a loaded ID cannot advertise settings for an unloaded or missing runtime', (t) => {
+  const item = create_plugin_list_item({ env: {
+    installed_manifest: { name: 'Smart Connections', version: '1.0.0' },
+    enabled: true, loaded_version: '1.0.0', env_plugin_state: 'loaded',
+  } });
+  const runtimes = item.app.plugins.plugins;
+  t.is(item.get_track_state('core').control_state, 'loaded');
+  runtimes[item.plugin_id]._loaded = false;
+  t.is(item.get_track_state('core').control_state, 'installed');
+  delete runtimes[item.plugin_id];
+  t.is(item.get_track_state('core').control_state, 'installed');
+});
 
-  t.deepEqual(save_config_calls, ['smart-connections', 'smart-connections']);
-  t.deepEqual(enable_calls, []);
-  t.true(env.obsidian_app.plugins.enabledPlugins.has('smart-connections'));
-  t.falsy(env.pending_plugin_disables['smart-connections']);
-  t.is(item.get_track_state('core')?.control_state, 'loaded');
+test('an in-place source, method or raw tag change requires a fresh selection', async (t) => {
+  const emitted_events = [];
+  const env = create_env({ emitted_events });
+  const group = create_group_plugins({ is_entitled: true });
+  env._smart_plugins_catalog.result.catalog.push(group.pro);
+  const { PluginListItem } = load_plugin_list_item();
+  const item = new PluginListItem(env, group);
+  for (const [key, next] of [['repo', 'other/repo'], ['install_method', 'github'], ['version', 'v2.0.0']]) {
+    const original = group.pro[key];
+    group.pro[key] = next;
+    await item.handle_track_action('pro', 'install');
+    group.pro[key] = original;
+  }
+  t.deepEqual(emitted_events.map(({ event_key }) => event_key), Array(3).fill('smart_plugins:store_refresh'));
 });
 
 test('PluginListItem track details action uses clicked row URL', async (t) => {
@@ -673,92 +598,46 @@ test('PluginListItem track details action uses clicked row URL', async (t) => {
   ]);
 });
 
-test('enabled Core to Pro install defers activation until reload', async (t) => {
+test('the Pro row sends only its ID, track and exact tag and owns its callback', async (t) => {
   const emitted_events = [];
-  const load_manifest_calls = [];
-  const enable_calls = [];
-  const write_calls = [];
-  const { PluginListItem } = load_plugin_list_item({
-    enable_plugin: async (app, plugin_id) => {
-      enable_calls.push({ app, plugin_id });
-    },
-    write_files_with_adapter: async (adapter, base_folder, files) => {
-      write_calls.push({ adapter, base_folder, files });
-    },
-  });
   const env = create_env({
+    emitted_events, enabled: true,
     installed_manifest: { id: 'smart-connections', name: 'Smart Connections', version: '1.0.0' },
-    enabled: true,
-    loaded_version: '1.0.0',
-    env_plugin_state: 'loaded',
-    emitted_events,
-    load_manifest_calls,
-    load_manifests() {
-      throw new TypeError("Cannot read properties of undefined (reading 'e')");
+  });
+  const calls = [];
+  const { PluginListItem } = load_plugin_list_item({
+    run_action_entry: async (scope, key, args) => {
+      t.is(scope, env);
+      calls.push([key, args]);
+      return { changed: true, reload_required: true };
     },
   });
-  const item = new PluginListItem(
-    env,
-    create_group_plugins({ is_entitled: true, pro_version: '2.0.0' }),
-    {}
-  );
-  item.download_plugin_files = async () => [
-    { fileName: 'manifest.json', data: new Uint8Array(), accessed_at: 1 },
-    { fileName: 'main.js', data: new Uint8Array(), accessed_at: 1 },
-    { fileName: 'styles.css', data: new Uint8Array(), accessed_at: 1 },
-  ];
-
-  await item.install_plugin({}, item.pro_plugin);
-
-  t.is(write_calls.length, 1);
-  t.is(load_manifest_calls.length, 0);
-  t.is(enable_calls.length, 0);
-  t.deepEqual(
-    JSON.parse(JSON.stringify(env.pending_plugin_installs['smart-connections'])),
-    { item_type: 'pro', version: '2.0.0' }
-  );
-  t.is(env.plugin_states['smart-connections'], 'deferred');
-  t.is(item.installed_type, 'pro');
-  t.is(item.installed_version, '2.0.0');
-  t.is(item.get_track_state('pro')?.control_state, 'deferred');
-
-  const completed_event = emitted_events.find(({ event_key }) => {
-    return event_key === 'pro_plugins:install_completed';
-  });
-  t.truthy(completed_event);
-  t.is(completed_event.event.level, 'attention');
-  t.is(completed_event.event.btn_callback, 'app:reload');
-  t.true(completed_event.event.message.includes('Reload Obsidian'));
-  t.true(emitted_events.some(({ event_key }) => event_key === 'smart_plugins:store_refresh'));
-  t.false(emitted_events.some(({ event_key }) => event_key === 'pro_plugins:refresh'));
-  t.false(emitted_events.some(({ event_key }) => event_key === 'pro_plugins:install_failed'));
+  const group = create_group_plugins({ is_entitled: true, pro_version: 'v2.0.0' });
+  env._smart_plugins_catalog.result.catalog.push(group.pro);
+  const item = new PluginListItem(env, group);
+  await item.handle_track_action('pro', 'install', { on_installed: () => calls.push('callback') });
+  t.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    ['env_install_smart_plugin', { plugin_id: 'smart-connections', item_type: 'pro', requested_version: 'v2.0.0' }],
+    'callback',
+  ]);
+  const completed = emitted_events.find(({ event_key }) => event_key === 'pro_plugins:install_completed');
+  t.is(completed.event.level, 'attention');
+  t.is(completed.event.btn_callback, 'app:reload');
+  t.true(completed.event.message.includes('Reload Obsidian'));
+  t.true(emitted_events.some(({ event_key, event }) => event_key === 'smart_plugins:store_refresh' && event.local_only));
 });
 
-test('new Pro install still refreshes manifests and enables the plugin', async (t) => {
+test('the row reports a missing action once without calling on_installed', async (t) => {
   const emitted_events = [];
-  const load_manifest_calls = [];
-  const enable_calls = [];
+  const env = create_env({ emitted_events });
   const { PluginListItem } = load_plugin_list_item({
-    enable_plugin: async (app, plugin_id) => {
-      enable_calls.push({ app, plugin_id });
-    },
+    run_action_entry() { throw new Error('Action not found'); },
   });
-  const env = create_env({
-    enabled: false,
-    emitted_events,
-    load_manifest_calls,
-  });
-  const item = new PluginListItem(
-    env,
-    create_group_plugins({ is_entitled: true, pro_version: '2.0.0' }),
-    {}
-  );
-  item.download_plugin_files = async () => [];
-
-  await item.install_plugin({}, item.pro_plugin);
-
-  t.is(load_manifest_calls.length, 1);
-  t.is(enable_calls.length, 1);
-  t.falsy(env.pending_plugin_installs);
-  t.true(emitted_events.some(({ event_key }) => event_key === 'smart_plugins:store_refresh'));
+  const group = create_group_plugins({ is_entitled: true });
+  env._smart_plugins_catalog.result.catalog.push(group.pro);
+  const item = new PluginListItem(env, group);
+  await item.handle_track_action('pro', 'install', { on_installed: () => t.fail('unexpected callback') });
+  t.deepEqual(emitted_events.map(({ event_key }) => event_key), [
+    'pro_plugins:install_started', 'pro_plugins:install_failed',
+  ]);
 });

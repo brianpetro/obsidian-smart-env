@@ -1,38 +1,11 @@
 import test from 'ava';
+import * as catalog from '../../utils/smart_plugins_catalog.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { merge_env_config } from 'smart-environment/utils/merge_env_config.js';
-import {
-  compute_plugin_list_item_state,
-  get_install_enable_behavior,
-  infer_installed_plugin_type,
-  should_block_pro_install,
-  should_offer_plugin_update,
-  should_signal_outdated_env_compatibility,
-} from '../../utils/smart_plugins_state.js';
-
-function compare_versions(left = '', right = '') {
-  const left_parts = String(left || '').split('.').map((part) => Number(part) || 0);
-  const right_parts = String(right || '').split('.').map((part) => Number(part) || 0);
-  const length = Math.max(left_parts.length, right_parts.length);
-
-  for (let i = 0; i < length; i += 1) {
-    const left_value = left_parts[i] || 0;
-    const right_value = right_parts[i] || 0;
-    if (left_value === right_value) continue;
-    return left_value > right_value ? 1 : -1;
-  }
-
-  return 0;
-}
-
-function normalize_positive_epoch_ms(value) {
-  const numeric_value = Number(value);
-  if (!Number.isFinite(numeric_value) || numeric_value <= 0) return null;
-  return Math.round(numeric_value);
-}
+import * as state from '../../utils/smart_plugins_state.js';
 
 function create_element() {
   const selectors = new Map();
@@ -94,19 +67,14 @@ function create_store_container() {
   return container;
 }
 
-function load_post_process(params = {}) {
+function load_component(params = {}) {
   const dir_name = path.dirname(fileURLToPath(import.meta.url));
   const file_path = path.join(dir_name, 'list.js');
   const full_source = fs.readFileSync(file_path, 'utf8');
-  const source_start = full_source.indexOf('export const version');
-  if (source_start === -1) {
-    throw new Error('Smart Plugins module body not found in list.js');
-  }
-
   const source = full_source
-    .slice(source_start)
+    .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];\s*/gm, '')
     .replace(/\bexport\s+(?=(?:async\s+)?function|class|const)/g, '')
-    .concat('\npost_process.version = version;\nmodule.exports = { post_process };\n')
+    .concat('\nmodule.exports = { render, post_process };\n')
   ;
 
   const context = vm.createContext({
@@ -128,39 +96,28 @@ function load_post_process(params = {}) {
     MarkdownRenderer: {
       async render() {},
     },
-    build_plugin_file_record() {
-      return {};
-    },
-    compare_versions,
-    compute_plugin_list_item_state,
     convert_to_time_ago() {
       return 'ago';
     },
     convert_to_time_until() {
       return 'soon';
     },
-    disable_plugin: async () => {},
-    enable_plugin: async () => {},
-    fetch_plugin_file: async () => ({}),
     fetch_server_plugin_list: params.fetch_server_plugin_list,
-    get_install_enable_behavior,
+    get_smart_plugins_session() {
+      return params.token ? 'test-session' : null;
+    },
     get_smart_plugins_token() {
       return params.token || '';
     },
-    infer_installed_plugin_type,
-    install_file_names: ['manifest.json', 'main.js', 'styles.css'],
-    normalize_positive_epoch_ms,
+    ...catalog,
+    ...state,
     requestUrl: async () => ({
       json: {
         tag_name: '1.0.0',
       },
     }),
     setIcon() {},
-    should_block_pro_install,
-    should_offer_plugin_update,
-    should_signal_outdated_env_compatibility,
     styles: '',
-    write_files_with_adapter: async () => {},
     window: {
       app: null,
       open(url, target) {
@@ -174,11 +131,12 @@ function load_post_process(params = {}) {
 
   const script = new vm.Script(source, { filename: file_path });
   script.runInContext(context);
-  return context.module.exports.post_process;
+  return context.module.exports;
 }
 
 test('Store refresh events rerender without refreshing manifests', async (t) => {
   const fetch_calls = [];
+  let rows = 0;
   const load_manifest_calls = [];
   const open_calls = [];
   const handlers = new Map();
@@ -212,7 +170,10 @@ test('Store refresh events rerender without refreshing manifests', async (t) => 
     },
     smart_components: {
       async render_component(component_key) {
-        if (component_key === 'smart_plugins_list_item') return null;
+        if (component_key === 'smart_plugins_list_item') {
+          rows++;
+          return null;
+        }
         return create_element();
       },
     },
@@ -230,7 +191,7 @@ test('Store refresh events rerender without refreshing manifests', async (t) => 
       element.textContent = '';
     },
   };
-  const post_process = load_post_process({
+  const { post_process } = load_component({
     open_calls,
     fetch_server_plugin_list: async (token) => {
       fetch_calls.push(token);
@@ -247,6 +208,8 @@ test('Store refresh events rerender without refreshing manifests', async (t) => 
   await post_process.call(smart_view, env, store_container, {});
 
   t.is(fetch_calls.length, 1);
+  t.true(rows > 0);
+  const initial_rows = rows;
   t.is(load_manifest_calls.length, 0);
   t.truthy(handlers.get('smart_plugins:store_refresh'));
   t.truthy(handlers.get('pro_plugins:refresh'));
@@ -255,6 +218,7 @@ test('Store refresh events rerender without refreshing manifests', async (t) => 
   await handlers.get('pro_plugins:refresh')();
 
   t.is(fetch_calls.length, 3);
+  t.is(rows, initial_rows * 3);
   t.is(load_manifest_calls.length, 0);
 
   const click_listeners = store_container.get_event_listeners('click');
@@ -331,7 +295,7 @@ for (const [name, token, status, sub_exp] of [
         },
       },
     };
-    const post_process = load_post_process({
+    const { post_process } = load_component({
       token,
       fetch_server_plugin_list: async (request_token) => {
         fetch_calls.push(request_token);
@@ -344,6 +308,7 @@ for (const [name, token, status, sub_exp] of [
       },
     });
     const view = {
+      create_doc_fragment() { return { firstElementChild: create_element() }; },
       attach_disposer() {},
       empty(element) {
         element.children = [];
@@ -364,8 +329,9 @@ for (const [name, token, status, sub_exp] of [
   });
 }
 
-test('Cleaned store component wins over an older plugin in either load order', (t) => {
-  const new_render = load_post_process();
+test('Equal Store records use the newer environment in either load order', (t) => {
+  const { render } = load_component();
+  const { version } = JSON.parse(fs.readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
   const old_render = () => {};
   for (const old_first of [true, false]) {
     const old_config = {
@@ -373,12 +339,12 @@ test('Cleaned store component wins over an older plugin in either load order', (
       components: { smart_plugins_list: { render: old_render, version: '1.0.3' } },
     };
     const new_config = {
-      version: '3.1.3',
-      components: { smart_plugins_list: { render: new_render, version: new_render.version } },
+      version,
+      components: { smart_plugins_list: { render, version: '1.0.3' } },
     };
     const merged = {};
     merge_env_config(merged, old_first ? old_config : new_config);
     merge_env_config(merged, old_first ? new_config : old_config);
-    t.is(merged.components.smart_plugins_list.render, new_render);
+    t.is(merged.components.smart_plugins_list.render, render);
   }
 });

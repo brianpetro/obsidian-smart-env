@@ -113,6 +113,7 @@ export class SmartPlugin extends Plugin {
     return (await this.get_last_known_version()) !== current_version;
   }
   async check_for_updates() {
+    if (this.env?.plugin_states?.[this.manifest.id] === 'deferred') return;
     if (this.ReleaseNotesView && await this.is_new_plugin_version(this.manifest.version)) {
       console.log("opening release notes modal");
       try {

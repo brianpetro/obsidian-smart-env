@@ -1,10 +1,6 @@
 import test from 'ava';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {
-  build_onboarding_start_url,
-  get_onboarding_signup_setting_copy,
-} from './onboarding_signup.js';
 
 function load_component(settings, open_calls, requests) {
   const file_path = new URL('./onboarding.js', import.meta.url);
@@ -15,8 +11,6 @@ function load_component(settings, open_calls, requests) {
   ;
   const context = vm.createContext({
     module: { exports: {} },
-    build_onboarding_start_url,
-    get_onboarding_signup_setting_copy,
     Setting: class {
       constructor(container) {
         this.container = container;
@@ -80,7 +74,7 @@ for (const [name, params] of [
     t.is(await render.call(view, env, params), container);
     t.is(settings.length, 1);
     t.is(settings[0].name, 'Get the 12-part getting started email series');
-    t.is(settings[0].description, get_onboarding_signup_setting_copy().description);
+    t.is(settings[0].description, 'Receive a practical onboarding sequence with focused Smart Plugins workflows.');
     t.is(settings[0].buttons.length, 1);
     t.is(settings[0].buttons[0].text, 'Subscribe');
 

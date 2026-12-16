@@ -20,15 +20,20 @@ export class BrowseSmartPlugins extends Modal {
     this.titleEl.setText('Smart Plugins');
     this.contentEl.empty();
 
+    this.store_abort?.abort();
+    const controller = new AbortController();
+    this.store_abort = controller;
     const plugin_store = await this.env.smart_components.render_component('smart_plugins_list', this.env, {
       event_source: 'browse_plugins_modal',
+      signal: controller.signal,
     });
-    if (plugin_store) {
+    if (plugin_store && !controller.signal.aborted) {
       this.contentEl.appendChild(plugin_store);
     }
   }
 
   onClose() {
+    this.store_abort?.abort();
     this.contentEl.empty();
 
     if (this.modalEl?.classList) {

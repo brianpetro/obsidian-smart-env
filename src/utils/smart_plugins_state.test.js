@@ -1,7 +1,7 @@
 import test from 'ava';
 import {
   compute_plugin_list_item_state,
-  get_install_enable_behavior,
+  plugin_disable_pending,
   has_outdated_smart_env_version,
   should_signal_outdated_env_compatibility,
 } from './smart_plugins_state.js';
@@ -236,47 +236,14 @@ for (const state_case of computed_state_cases) {
   });
 }
 
-const install_enable_cases = [
-  {
-    title: 'new install enables plugin after files are written',
-    params: {
-      was_installed: false,
-      was_enabled: false,
-    },
-    expected: {
-      should_disable_before_install: false,
-      should_enable_after_install: true,
-    },
-  },
-  {
-    title: 'enabled update disables before swap and re-enables after',
-    params: {
-      was_installed: true,
-      was_enabled: true,
-    },
-    expected: {
-      should_disable_before_install: true,
-      should_enable_after_install: true,
-    },
-  },
-  {
-    title: 'disabled update stays disabled after files are updated',
-    params: {
-      was_installed: true,
-      was_enabled: false,
-    },
-    expected: {
-      should_disable_before_install: false,
-      should_enable_after_install: false,
-    },
-  },
-];
-
-for (const install_case of install_enable_cases) {
-  test(`get_install_enable_behavior: ${install_case.title}`, (t) => {
-    t.deepEqual(
-      get_install_enable_behavior(install_case.params),
-      install_case.expected,
-    );
+for (const [enabled, loaded, expected] of [[true, true, false], [false, true, true], [false, false, false]]) {
+  test(`pending disable follows the current owner (enabled=${enabled}, loaded=${loaded})`, t => {
+    const id = 'smart-templates';
+    const plugins = {
+      enabledPlugins: new Set(enabled ? [id] : []),
+      plugins: { [id]: { _loaded: loaded } },
+    };
+    const env = { obsidian_app: { plugins }, plugin_states: { [id]: 'loaded' } };
+    t.is(plugin_disable_pending(env, id), expected);
   });
 }

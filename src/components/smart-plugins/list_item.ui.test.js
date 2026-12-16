@@ -16,12 +16,12 @@ test('Smart Plugins rows render icons, metadata, a link menu, and toggle control
   t.true(source.includes('smart-plugins-item-meta'));
   t.true(source.includes('smart-plugins-toggle-control'));
   t.true(source.includes('data-smart-plugins-pro-badge'));
-  t.true(source.includes('data-source="${get_pro_badge_source(item)}"'));
+  t.true(source.includes('data-source="${escape_html(get_pro_badge_source(item))}"'));
   t.true(source.includes('smart-plugin-pro-badge'));
-  t.true(source.includes("const menu_label = `Open ${track_name || 'plugin'} links`;"));
+  t.true(source.includes("const menu_label = escape_html(`Open ${track_name || 'plugin'} links`);"));
   t.false(source.includes('https://smartconnections.app/pro-plugins/'));
-  t.true(source.includes('control_spec.title'));
-  t.true(source.includes('aria-label="${control_spec.title}"'));
+  t.true(source.includes("const title = escape_html(control_spec.title || '');"));
+  t.true(source.includes('title="${title}" aria-label="${title}"'));
   t.true(source.includes("${control_specs.map(build_control_html).join('')}${menu_button_html}"));
   t.false(source.includes("${menu_button_html}${control_specs.map(build_control_html).join('')}"));
   t.false(source.includes('smart-plugins-details-button'));

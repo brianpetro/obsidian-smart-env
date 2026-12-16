@@ -126,10 +126,20 @@ function set_token(env, secret_id, value) {
 }
 
 function set_oauth_tokens(env, tokens) {
-  set_token(env, ACCESS_TOKEN_SECRET_ID, tokens.access_token);
-
-  if (tokens.refresh_token) {
-    set_token(env, REFRESH_TOKEN_SECRET_ID, tokens.refresh_token);
+  // A replacement login must never inherit a different account's refresh token.
+  try {
+    set_token(env, ACCESS_TOKEN_SECRET_ID, tokens.access_token);
+    if (tokens.refresh_token) {
+      set_token(env, REFRESH_TOKEN_SECRET_ID, tokens.refresh_token);
+    } else if (get_refresh_token(env)) {
+      env.smart_secrets.delete_by_id(REFRESH_TOKEN_SECRET_ID);
+      if (get_refresh_token(env)) throw new Error('Unable to clear the previous refresh token.');
+    }
+  } catch (error) {
+    // SecretStorage writes one key at a time. Never leave a partially saved pair.
+    env.smart_secrets.delete_by_id(ACCESS_TOKEN_SECRET_ID);
+    env.smart_secrets.delete_by_id(REFRESH_TOKEN_SECRET_ID);
+    throw error;
   }
 }
 
@@ -204,6 +214,7 @@ function migrate_token(env, secret_id, temporary_id, legacy_id) {
  * @returns {void}
  */
 export function clear_smart_plugins_tokens(env) {
+  delete env._smart_plugins_oauth_state;
   delete env[oauth_session];
   const temporary_ids = get_temporary_oauth_token_ids(env);
   const legacy_ids = get_legacy_oauth_token_ids(env);
@@ -254,9 +265,10 @@ export function migrate_legacy_oauth_tokens(env) {
  *
  * @param {string} code
  * @param {import('smart-types').SmartEnv} env
+ * @param {() => boolean} [is_current] Whether this login still owns the callback.
  * @returns {Promise<void>}
  */
-export async function exchange_code_for_tokens(code, env) {
+export async function exchange_code_for_tokens(code, env, is_current = () => true) {
   const url = `${get_smart_server_url()}/auth/oauth_exchange2`;
   const resp = await requestUrl({
     url,
@@ -268,6 +280,7 @@ export async function exchange_code_for_tokens(code, env) {
       code,
     }),
   });
+  if (!is_current()) return;
   if (resp.status !== 200) {
     throw new Error(`OAuth exchange error ${resp.status} ${resp.text}`);
   }
@@ -312,7 +325,7 @@ export async function refresh_tokens_if_needed(env) {
 
   set_oauth_tokens(env, {
     access_token,
-    refresh_token: next_refresh_token,
+    refresh_token: next_refresh_token || refresh_token,
   });
   if (session) bind_oauth_session(env, access_token, session);
   return true;

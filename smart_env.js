@@ -18,6 +18,7 @@ import {
   exchange_code_for_tokens,
   migrate_legacy_oauth_tokens,
 } from './utils/sc_oauth.js';
+import { is_current_plugin_env } from './src/utils/smart_plugins_state.js';
 import { SmartSecrets } from './src/smart_secrets.js';
 import { ObsidianSecretsAdapter } from './src/adapters/smart-secrets/obsidian.js';
 import { register_completion_variable_adapter_replacements } from './utils/register_completion_variable_adapter_replacements.js';
@@ -99,7 +100,7 @@ export class SmartEnv extends BaseSmartEnv {
    * @returns {Promise<SmartEnv>} The initialized SmartEnv instance.
    */
   static create(plugin, env_config) {
-    handle_outdated_plugins();
+    handle_outdated_plugins(this);
     if (!plugin) throw new Error("SmartEnv.create: 'plugin' parameter is required.");
     if (!env_config) throw new Error("SmartEnv.create: 'env_config' parameter is required.");
     env_config.version = this.version;
@@ -113,7 +114,7 @@ export class SmartEnv extends BaseSmartEnv {
     const existing_env = this.global_env;
 
     if (existing_env && (existing_env.state === 'loaded' || is_global_env_locked(this.global_ref))) {
-      handle_env_load_attempt_after_loaded(existing_env);
+      handle_env_load_attempt_after_loaded(existing_env, plugin);
       this.create_env_getter(plugin);
       return existing_env;
     }
@@ -185,11 +186,14 @@ export class SmartEnv extends BaseSmartEnv {
       this._onboarding_events_teardown = register_first_of_event_notifications(this);
     }
   
-    const protocol_handlers = this.plugin.app.workspace.protocolHandlers || this.plugin.app.workspace.protocolHandler?.handlers;
+    const { plugin, global_ref } = this;
+    const app = plugin.app;
+    const protocol_handlers = app.workspace.protocolHandlers || app.workspace.protocolHandler?.handlers;
     if (!protocol_handlers.has('smart-plugins/callback')) {
-      // Register protocol handler for obsidian://smart-plugins/callback
-      this.plugin.registerObsidianProtocolHandler('smart-plugins/callback', async (params) => {
-        await this.handle_smart_plugins_oauth_callback(params);
+      // The active environment can change after obsidian://smart-plugins/callback is registered.
+      plugin.registerObsidianProtocolHandler('smart-plugins/callback', async (params) => {
+        const env = global_ref.smart_env;
+        if (env?.obsidian_app === app) await env.handle_smart_plugins_oauth_callback(params);
       });
     }
     if(Platform.isDesktop) this.register_status_bar();
@@ -277,6 +281,7 @@ export class SmartEnv extends BaseSmartEnv {
 
   unload() {
     console.warn('Unloading SmartEnv');
+    delete this._smart_plugins_oauth_state;
     this._embedding_model_change_unsubscribe?.();
     this._embedding_model_change_unsubscribe = null;
     this._embedding_model_change_id = (this._embedding_model_change_id || 0) + 1;
@@ -558,8 +563,15 @@ export class SmartEnv extends BaseSmartEnv {
    * @param {Object} params - The URL parameters from the OAuth callback.
    */
   async handle_smart_plugins_oauth_callback(params) {
-    const code = params.code;
+    const { code, state } = params;
+    const app = this.obsidian_app;
+    if (!state || state !== this._smart_plugins_oauth_state || !is_current_plugin_env(this, app)) return;
+    // Consume the link before awaiting the exchange. Logout or a new link cancels this attempt.
+    const attempt = Symbol();
+    this._smart_plugins_oauth_state = attempt;
+    const current = () => this._smart_plugins_oauth_state === attempt && is_current_plugin_env(this, app);
     if (!code) {
+      delete this._smart_plugins_oauth_state;
       this.events.emit('smart_plugins_oauth_failed', {
         level: 'error',
         message: 'No OAuth code provided in URL. Login failed.',
@@ -568,9 +580,10 @@ export class SmartEnv extends BaseSmartEnv {
       return;
     }
     try {
-      await exchange_code_for_tokens(code, this);
-      this.events.emit('smart_plugins_oauth_completed');
+      await exchange_code_for_tokens(code, this, current);
+      if (current()) this.events.emit('smart_plugins_oauth_completed');
     } catch (err) {
+      if (!current()) return;
       console.error('OAuth callback error', err);
       this.events.emit('smart_plugins_oauth_failed', {
         level: 'error',
@@ -578,6 +591,8 @@ export class SmartEnv extends BaseSmartEnv {
         details: err.stack || '',
         event_source: 'handle_smart_plugins_oauth_callback',
       });
+    } finally {
+      if (this._smart_plugins_oauth_state === attempt) delete this._smart_plugins_oauth_state;
     }
   }
 
@@ -680,25 +695,20 @@ function download_json(json, filename) {
   URL.revokeObjectURL(url);
 }
 
-function handle_env_load_attempt_after_loaded(env) {
+function handle_env_load_attempt_after_loaded(env, plugin_instance) {
   console.warn('Received attempt to load another SmartEnv after one has already loaded');
-  const deferred_smart_plugins = Object.keys(env.plugin.app.plugins.plugins || {})
-    .reduce((acc, plugin_id) => {
-      if (
-        plugin_id.startsWith('smart-')
-        && env.plugin_states?.[plugin_id] !== 'loaded'
-        && env.main?.manifest?.id !== plugin_id // exclude the already loaded plugin from being marked as deferred
-      ) {
-        acc[plugin_id] = 'deferred';
-      }
-      return acc;
-    }, {})
-  ;
-  env.plugin_states = {
-    ...env.plugin_states,
-    ...deferred_smart_plugins,
-  };
-  const notice_message = `Smart Plugins waiting to load. Restart Obsidian to load ${Object.keys(deferred_smart_plugins).join(', ')} into the Smart Environment.`;
+  // The legacy global lock callback has no plugin identity and can only request a restart.
+  const plugin_id = plugin_instance?.manifest?.id;
+  if (plugin_instance) {
+    if (!plugin_id?.startsWith('smart-') || env.main === plugin_instance) return;
+    // An ID's loaded state can outlive its owner after uninstall.
+    if (Object.values(env.smart_env_configs || {}).some(rec => rec?.main === plugin_instance)) return;
+    const registered = plugin_instance.app?.plugins?.plugins?.[plugin_id];
+    if (registered && registered !== plugin_instance && registered._loaded !== false) return;
+    env.plugin_states ??= {};
+    env.plugin_states[plugin_id] = 'deferred';
+  }
+  const notice_message = `Smart Plugins waiting to load. Restart Obsidian to load ${plugin_id || 'new plugins'} into the Smart Environment.`;
   if(is_supported_smart_env_version(env.constructor.version)) {
     env.events.emit('smart_env:restart_required', {
       level: 'attention',
@@ -718,34 +728,29 @@ function handle_env_load_attempt_after_loaded(env) {
     });
     new Notice(notice_frag, 0);
   }
-  // unload deferred plugins to clean-up unloaded artifacts like settings tabs and ribbon icons
-  console.log('Unloading deferred Smart Plugins:', Object.keys(deferred_smart_plugins));
-  Object.keys(deferred_smart_plugins).forEach((plugin_id) => {
-    const plugin_instance = env.plugin.app.plugins.plugins[plugin_id];
-    if (plugin_instance) {
-      setTimeout(() => {
-        try {
-          console.log(`Unloading deferred plugin "${plugin_id}"`, plugin_instance);
-          plugin_instance._loaded = true; // force state so unload runs
-          plugin_instance.unload();
-        } catch (error) {
-          console.warn(`Error unloading deferred plugin "${plugin_id}" during load attempt of new SmartEnv. This should resolve itself after restart.`, error);
-        }
-      }, 3000); // give it time to register and then unload to ensure proper cleanup of things like settings tabs and ribbon icons
-    }else{
-      console.warn(`Plugin "${plugin_id}" not found during unload attempt of deferred plugins. This should resolve itself after restart.`);
+  if (!plugin_instance) return;
+  // Give the arriving plugin time to register, then clean up only its temporary UI.
+  setTimeout(() => {
+    if (!env.plugin || plugin_instance.app?.plugins?.plugins?.[plugin_id] !== plugin_instance) return;
+    if (env.plugin_states?.[plugin_id] !== 'deferred' || plugin_instance._loaded === false) return;
+    try {
+      plugin_instance.unload();
+    } catch (error) {
+      console.warn(`Error unloading deferred plugin "${plugin_id}" during load attempt of new SmartEnv. This should resolve itself after restart.`, error);
     }
-  });
+  }, 3000);
 }
 
-function handle_outdated_plugins() {
+function handle_outdated_plugins(env_class) {
   const smart_plugin_ids = Array.from(app.plugins.enabledPlugins).filter((id) => id.startsWith('smart-'));
   const all_enabled_initialized = smart_plugin_ids.every((plugin_id) => {
     return app.plugins.plugins[plugin_id];
   });
-  if(!all_enabled_initialized) {
+  // After startup an enabled, deferred plugin can stay absent until reload.
+  if (!all_enabled_initialized && env_class.global_env?.state !== 'loaded'
+    && !is_global_env_locked(env_class.global_ref)) {
     setTimeout(() => {
-      handle_outdated_plugins();
+      handle_outdated_plugins(env_class);
     }, 1);
     return;
   }
@@ -782,8 +787,8 @@ function handle_outdated_plugins() {
     if (plugin_instance) {
       setTimeout(() => {
         try {
+          if (app.plugins.plugins[plugin_id] !== plugin_instance || plugin_instance._loaded === false) return;
           console.log(`Unloading outdated plugin "${plugin_id}"`, plugin_instance);
-          plugin_instance._loaded = true; // force state so unload runs
           plugin_instance.unload();
         } catch (error) {
           console.warn(`Error unloading outdated plugin "${plugin_id}" during load attempt of new SmartEnv. This should resolve itself after restart.`, error);

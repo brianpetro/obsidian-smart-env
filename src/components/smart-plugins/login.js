@@ -16,13 +16,12 @@ export async function render(env, params = {}) {
   const html = build_html.call(this, env, params);
   const frag = this.create_doc_fragment(html);
   const container = frag.firstElementChild;
-  await post_process.call(this, env, container, params);
+  post_process.call(this, env, container, params);
   return container;
 }
 
-export async function post_process(env, container, params = {}) {
+export function post_process(env, container, params = {}) {
   const sub_exp = Number(params.sub_exp ?? 0) || 0;
-  let last_login_url = '';
   let manual_login_el = null;
   let manual_login_parent = container;
 
@@ -47,7 +46,7 @@ export async function post_process(env, container, params = {}) {
       manual_login_parent.appendChild(manual_login_el);
     }
 
-    manual_login_el.innerHTML = '';
+    this.empty(manual_login_el);
 
     const instructions = document.createElement('div');
     instructions.classList.add('smart-plugins-login-manual-instructions');
@@ -70,7 +69,9 @@ export async function post_process(env, container, params = {}) {
     btn.classList.add('mod-cta');
     btn.textContent = 'Copy';
     btn.addEventListener('click', async () => {
-      await copy_to_clipboard(login_url, {
+      // A failed exchange consumes the link. Keep a pending login intact.
+      if (!env._smart_plugins_oauth_state) input.value = build_smart_plugins_oauth_url(env);
+      await copy_to_clipboard(input.value, {
         env,
         event_source: 'smart_plugins_login.manual_link_copy',
         success_event_key: 'pro_plugins:login_link_copied',
@@ -80,39 +81,6 @@ export async function post_process(env, container, params = {}) {
     });
     controls.appendChild(btn);
   };
-
-  if (auth_state === 'checking') {
-    new Setting(container)
-      .setName('Checking session...')
-      .setDesc('Validating your Smart Plugins account session.')
-    ;
-    return container;
-  }
-
-  if (auth_state === 'invalid') {
-    const setting = new Setting(container)
-      .setName('Session needs refresh')
-      .setDesc('Invalid account credentials. Log out and log in again.')
-    ;
-
-    setting.addButton((btn) => {
-      btn.setButtonText('Refresh');
-      btn.onClick(() => {
-        env?.events?.emit?.('smart_plugins:store_refresh', {
-          event_source: 'smart_plugins_login',
-        });
-      });
-    });
-
-    setting.addButton((btn) => {
-      btn.setButtonText('Logout');
-      btn.onClick(() => {
-        logout();
-      });
-    });
-
-    return container;
-  }
 
   if (auth_state === 'signed_out' || !token) {
     const setting = new Setting(container)
@@ -126,9 +94,10 @@ export async function post_process(env, container, params = {}) {
     setting.addButton((btn) => {
       btn.setButtonText('Login');
       btn.onClick(() => {
-        last_login_url = initiate_smart_plugins_oauth();
+        const login_url = build_smart_plugins_oauth_url(env);
+        window.open(login_url, '_external');
         if (manual_login_el?.isConnected) {
-          render_manual_login_link(last_login_url);
+          render_manual_login_link(login_url);
         }
         env?.events?.emit?.('pro_plugins:oauth_browser_login_requested', {
           level: 'info',
@@ -145,8 +114,7 @@ export async function post_process(env, container, params = {}) {
     copy_link.textContent = 'Copy link to login instead';
     copy_link.addEventListener('click', (event) => {
       event.preventDefault();
-      last_login_url = build_smart_plugins_oauth_url();
-      render_manual_login_link(last_login_url);
+      render_manual_login_link(build_smart_plugins_oauth_url(env));
     });
     alternative.appendChild(copy_link);
     setting.controlEl.appendChild(alternative);
@@ -167,26 +135,35 @@ export async function post_process(env, container, params = {}) {
     return container;
   }
 
-  if (sub_exp && sub_exp < Date.now()) {
-    const setting = new Setting(container)
-      .setName('All-access subscription expired')
-      .setDesc('Your Smart Plugins all-access subscription has expired. Please update your subscription to retain access to Pro plugins.')
-    ;
+  // Account controls remain usable even when the catalog is offline.
+  const setting = new Setting(container);
+  const expired = sub_exp && sub_exp < Date.now();
+  if (auth_state === 'checking') {
+    setting.setName('Smart Plugins account');
+  } else if (auth_state === 'invalid') {
+    setting.setName('Session needs refresh')
+      .setDesc('Invalid account credentials. Log out and log in again.');
+  } else if (expired) {
+    setting.setName('All-access subscription expired')
+      .setDesc('Your Smart Plugins all-access subscription has expired. Please update your subscription to retain access to Pro plugins.');
 
     setting.addButton((btn) => {
       btn.setButtonText('Get Pro');
-      btn.onClick(() => {
-        window.open('https://smartconnections.app/subscribe/', '_external');
-      });
+      btn.onClick(() => window.open('https://smartconnections.app/subscribe/', '_external'));
     });
-
     setting.addButton((btn) => {
       btn.setButtonText('Update subscription');
-      btn.onClick(() => {
-        window.open('https://smartconnections.app/subscription-update/', '_external');
-      });
+      btn.onClick(() => window.open('https://smartconnections.app/subscription-update/', '_external'));
     });
+  } else {
+    const subscription_text = subscription_status(sub_exp);
+    setting.setDesc(subscription_text
+      ? `Signed in to Smart Plugins account. ${subscription_text}`
+      : 'Signed in to Smart Plugins account.'
+    );
+  }
 
+  if (auth_state === 'invalid' || expired) {
     setting.addButton((btn) => {
       btn.setButtonText('Refresh');
       btn.onClick(() => {
@@ -195,36 +172,20 @@ export async function post_process(env, container, params = {}) {
         });
       });
     });
-
-    return container;
   }
-
-  const setting = new Setting(container);
-  const subscription_text = subscription_status(sub_exp);
-  setting.setDesc(subscription_text
-    ? `Signed in to Smart Plugins account. ${subscription_text}`
-    : 'Signed in to Smart Plugins account.'
-  );
   setting.addButton((btn) => {
     btn.setButtonText('Logout');
-    btn.onClick(() => {
-      logout();
-    });
+    btn.onClick(logout);
   });
-
   return container;
 }
 
-export function build_smart_plugins_oauth_url() {
-  const state = Math.random().toString(36).slice(2);
+function build_smart_plugins_oauth_url(env) {
+  // Login and the protocol handler can come from different plugin bundles.
+  const state = crypto.getRandomValues(new Uint32Array(4)).join('-');
+  env._smart_plugins_oauth_state = state;
   const redirect_uri = encodeURIComponent('obsidian://smart-plugins/callback');
   return `${get_smart_server_url()}/oauth?client_id=smart-plugins-op&redirect_uri=${redirect_uri}&state=${state}`;
-}
-
-function initiate_smart_plugins_oauth() {
-  const url = build_smart_plugins_oauth_url();
-  window.open(url, '_external');
-  return url;
 }
 
 function subscription_status(sub_exp) {

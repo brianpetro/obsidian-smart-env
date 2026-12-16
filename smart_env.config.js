@@ -33,7 +33,7 @@ import { render as smart_context_actions_component } from './src/components/smar
 import { render as smart_context_item_component } from './src/components/smart-context/item.js';
 import { render as smart_context_meta_component } from './src/components/smart-context/meta.js';
 import { render as smart_context_tree_component } from './src/components/smart-context/tree.js';
-import { render as smart_plugins_list_component, version as smart_plugins_list_component_version } from './src/components/smart-plugins/list.js';
+import { render as smart_plugins_list_component } from './src/components/smart-plugins/list.js';
 import { render as smart_plugins_list_item_component } from './src/components/smart-plugins/list_item.js';
 import { render as smart_plugins_login_component } from './src/components/smart-plugins/login.js';
 import { render as smart_plugins_onboarding_component } from './src/components/smart-plugins/onboarding.js';
@@ -59,10 +59,12 @@ import { env_browse_smart_plugins as env_browse_smart_plugins_action, commands a
 import { env_export_data as env_export_data_action, menus as env_export_data_action_menus } from './src/actions/env/export_data.js';
 import { env_get_embedding_vector_memory_usage as env_get_embedding_vector_memory_usage_action, action_scope as env_get_embedding_vector_memory_usage_action_action_scope } from './src/actions/env/get_embedding_vector_memory_usage.js';
 import { env_inspect_active_note as env_inspect_active_note_action, menus as env_inspect_active_note_action_menus } from './src/actions/env/inspect_active_note.js';
+import { env_install_smart_plugin as env_install_smart_plugin_action, action_scope as env_install_smart_plugin_action_action_scope } from './src/actions/env/install_smart_plugin.js';
 import { env_open_milestones as env_open_milestones_action, menus as env_open_milestones_action_menus } from './src/actions/env/open_milestones.js';
 import { env_open_notifications as env_open_notifications_action, menus as env_open_notifications_action_menus } from './src/actions/env/open_notifications.js';
 import { env_open_pro_link as env_open_pro_link_action, menus as env_open_pro_link_action_menus, version as env_open_pro_link_action_version } from './src/actions/env/open_pro_link.js';
 import { env_open_status_view as env_open_status_view_action, commands as env_open_status_view_action_commands, menus as env_open_status_view_action_menus } from './src/actions/env/open_status_view.js';
+import { env_set_smart_plugin_enabled as env_set_smart_plugin_enabled_action, action_scope as env_set_smart_plugin_enabled_action_action_scope } from './src/actions/env/set_smart_plugin_enabled.js';
 import { env_show_stats as env_show_stats_action, menus as env_show_stats_action_menus } from './src/actions/env/show_stats.js';
 import { lookup_list_get_results as lookup_list_get_results_action, display_name as lookup_list_get_results_action_display_name, display_description as lookup_list_get_results_action_display_description, action_scope as lookup_list_get_results_action_action_scope, tool as lookup_list_get_results_action_tool, version as lookup_list_get_results_action_version, input_schema as lookup_list_get_results_action_input_schema, output_schema as lookup_list_get_results_action_output_schema } from './src/actions/lookup-list/get_results.js';
 import { lookup_list_get_results_hyde as lookup_list_get_results_hyde_action, display_name as lookup_list_get_results_hyde_action_display_name, display_description as lookup_list_get_results_hyde_action_display_description, action_scope as lookup_list_get_results_hyde_action_action_scope, tool as lookup_list_get_results_hyde_action_tool, version as lookup_list_get_results_hyde_action_version, input_schema as lookup_list_get_results_hyde_action_input_schema, output_schema as lookup_list_get_results_hyde_action_output_schema } from './src/actions/lookup-list/get_results_hyde.js';
@@ -114,7 +116,7 @@ export const smart_env_config = {
     smart_context_item: { render: smart_context_item_component, version: "1.0.3" },
     smart_context_meta: { render: smart_context_meta_component, version: "1.0.3" },
     smart_context_tree: { render: smart_context_tree_component, version: "1.0.3" },
-    smart_plugins_list: { render: smart_plugins_list_component, version: smart_plugins_list_component_version },
+    smart_plugins_list: { render: smart_plugins_list_component, version: "1.0.3" },
     smart_plugins_list_item: { render: smart_plugins_list_item_component, version: "1.0.3" },
     smart_plugins_login: { render: smart_plugins_login_component, version: "1.0.3" },
     smart_plugins_onboarding: { render: smart_plugins_onboarding_component, version: "1.0.3" },
@@ -141,10 +143,12 @@ export const smart_env_config = {
     env_export_data: { action: env_export_data_action, menus: env_export_data_action_menus, version: "1.0.3" },
     env_get_embedding_vector_memory_usage: { action: env_get_embedding_vector_memory_usage_action, action_scope: env_get_embedding_vector_memory_usage_action_action_scope, version: "1.0.3" },
     env_inspect_active_note: { action: env_inspect_active_note_action, menus: env_inspect_active_note_action_menus, version: "1.0.3" },
+    env_install_smart_plugin: { action: env_install_smart_plugin_action, action_scope: env_install_smart_plugin_action_action_scope, version: "1.0.3" },
     env_open_milestones: { action: env_open_milestones_action, menus: env_open_milestones_action_menus, version: "1.0.3" },
     env_open_notifications: { action: env_open_notifications_action, menus: env_open_notifications_action_menus, version: "1.0.3" },
     env_open_pro_link: { action: env_open_pro_link_action, menus: env_open_pro_link_action_menus, version: env_open_pro_link_action_version },
     env_open_status_view: { action: env_open_status_view_action, commands: env_open_status_view_action_commands, menus: env_open_status_view_action_menus, version: "1.0.3" },
+    env_set_smart_plugin_enabled: { action: env_set_smart_plugin_enabled_action, action_scope: env_set_smart_plugin_enabled_action_action_scope, version: "1.0.3" },
     env_show_stats: { action: env_show_stats_action, menus: env_show_stats_action_menus, version: "1.0.3" },
     lookup_list_get_results: { action: lookup_list_get_results_action, display_name: lookup_list_get_results_action_display_name, display_description: lookup_list_get_results_action_display_description, action_scope: lookup_list_get_results_action_action_scope, tool: lookup_list_get_results_action_tool, input_schema: lookup_list_get_results_action_input_schema, output_schema: lookup_list_get_results_action_output_schema, version: lookup_list_get_results_action_version },
     lookup_list_get_results_hyde: { action: lookup_list_get_results_hyde_action, display_name: lookup_list_get_results_hyde_action_display_name, display_description: lookup_list_get_results_hyde_action_display_description, action_scope: lookup_list_get_results_hyde_action_action_scope, tool: lookup_list_get_results_hyde_action_tool, input_schema: lookup_list_get_results_hyde_action_input_schema, output_schema: lookup_list_get_results_hyde_action_output_schema, version: lookup_list_get_results_hyde_action_version },

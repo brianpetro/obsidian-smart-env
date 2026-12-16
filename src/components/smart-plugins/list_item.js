@@ -4,16 +4,17 @@ import {
   ToggleComponent,
   setIcon,
 } from 'obsidian';
+import { escape_html } from 'smart-utils/escape_html.js';
 
 /**
  * @param {import('./list').PluginListItem} item
  */
-export function build_html(item, params = {}) {
+export function build_html(item, params = {}, state = item.computed_state) {
   if (item.has_group_ui) {
-    return build_group_html(item, params);
+    return build_group_html(item, state);
   }
 
-  const row_state = item.computed_state.row;
+  const row_state = state.row;
   return build_row_html(item, {
     item_type: item.display_item_type,
     name: item.formatted_name,
@@ -24,9 +25,8 @@ export function build_html(item, params = {}) {
   });
 }
 
-function build_group_html(item, params = {}) {
-  const core_state = item.get_track_state('core');
-  const pro_state = item.get_track_state('pro');
+function build_group_html(item, state) {
+  const { core: core_state, pro: pro_state } = state.track_states;
 
   return `<div class="setting-group smart-plugins-item-group smart-plugins-item-group-combined" data-group-size="2">
     <div class="setting-items">
@@ -53,18 +53,17 @@ function build_group_html(item, params = {}) {
 }
 
 function build_row_html(item, row = {}) {
-  const item_type = row.item_type || item.display_item_type;
-  const control_state = row.control_state || item.computed_state.row?.control_state || 'can_install';
+  const { item_type, control_state } = row;
   const icon_html = row.icon_name
-    ? `<span class="smart-plugins-item-icon" data-icon-name="${row.icon_name}" aria-hidden="true"></span>`
+    ? `<span class="smart-plugins-item-icon" data-icon-name="${escape_html(row.icon_name)}" aria-hidden="true"></span>`
     : ''
   ;
   const meta_html = row.meta_text
-    ? `<div class="smart-plugins-item-meta">${row.meta_text}</div>`
+    ? `<div class="smart-plugins-item-meta">${escape_html(row.meta_text)}</div>`
     : ''
   ;
   const subscription_state_html = row.subscription_status_text
-    ? `<div class="smart-plugins-item-subscription-state">${row.subscription_status_text}</div>`
+    ? `<div class="smart-plugins-item-subscription-state">${escape_html(row.subscription_status_text)}</div>`
     : ''
   ;
   const track_item_type_attr = row.track_item_type
@@ -72,16 +71,16 @@ function build_row_html(item, row = {}) {
     : ''
   ;
   const title_class = item_type === 'core' ? 'smart-badge core-badge' : '';
-  const pro_badge_label = `Learn about ${row.name || item.formatted_name || 'this plugin'} Pro`;
+  const pro_badge_label = escape_html(`Learn about ${row.name || item.formatted_name || 'this plugin'} Pro`);
   const pro_badge_html = item_type === 'pro'
-    ? `<button type="button" class="smart-plugin-track-badge smart-plugin-pro-badge" data-smart-plugins-pro-badge data-source="${get_pro_badge_source(item)}" aria-label="${pro_badge_label}" title="${pro_badge_label}">Pro</button>`
+    ? `<button type="button" class="smart-plugin-track-badge smart-plugin-pro-badge" data-smart-plugins-pro-badge data-source="${escape_html(get_pro_badge_source(item))}" aria-label="${pro_badge_label}" title="${pro_badge_label}">Pro</button>`
     : ''
   ;
 
   return `<div class="setting-item pro-plugins-list-item" data-item-type="${item_type}" data-item-state="${control_state}" data-row-control-state="${control_state}"${track_item_type_attr}>
     <div class="setting-item-info">
       <div class="setting-item-name ${title_class}">
-        ${icon_html}<span class="smart-plugins-item-title">${row.name || ''}</span>${pro_badge_html}
+        ${icon_html}<span class="smart-plugins-item-title">${escape_html(row.name || '')}</span>${pro_badge_html}
       </div>
       ${meta_html}
       <div class="setting-item-description smart-plugins-item-description markdown-rendered"></div>
@@ -100,17 +99,17 @@ function get_pro_badge_source(item) {
  * @param {import('./list').PluginListItem} item
  */
 export async function render(item, params = {}) {
-  const html = build_html(item, params);
+  const state = item.computed_state;
+  const html = build_html(item, params, state);
   const frag = this.create_doc_fragment(html);
   const container = frag.firstElementChild;
-  await post_process.call(this, item, container, params);
-  return container;
+  return post_process.call(this, item, container, params, state);
 }
 
 /**
  * @param {import('./list').PluginListItem} item
  */
-export async function post_process(item, container, params = {}) {
+export async function post_process(item, container, params = {}, state = item.computed_state) {
   const rows = item.has_group_ui
     ? Array.from(container.querySelectorAll('.pro-plugins-list-item[data-track-item-type]'))
     : [container]
@@ -131,11 +130,12 @@ export async function post_process(item, container, params = {}) {
     const control_container = row.querySelector('.setting-item-control');
     if (!control_container) continue;
 
-    const controls = await render_controls.call(this, item, {
+    const row_state = track_item_type ? state.track_states[item_type] : state.row;
+    const controls = render_controls.call(this, item, {
       ...params,
       item_type,
       track_item_type,
-    });
+    }, row_state);
 
     this.empty(control_container);
     if (controls) control_container.appendChild(controls);
@@ -178,15 +178,9 @@ async function render_description(item, container, markdown = '', params = {}) {
   });
 }
 
-function build_controls_html(item, params = {}) {
-  const item_type = String(params.item_type || params.track_item_type || item.display_item_type).trim();
-  const control_specs = params.track_item_type
-    ? item.get_track_control_specs(params.track_item_type)
-    : item.control_specs
-  ;
-  const link_items = item.get_track_link_items(item_type);
+function build_controls_html(item, item_type, control_specs, link_items) {
   const track_name = item.get_track_name(item_type);
-  const menu_label = `Open ${track_name || 'plugin'} links`;
+  const menu_label = escape_html(`Open ${track_name || 'plugin'} links`);
   const menu_button_html = link_items.length
     ? `<button class="smart-plugins-menu-button" aria-label="${menu_label}" title="${menu_label}"></button>`
     : ''
@@ -195,17 +189,17 @@ function build_controls_html(item, params = {}) {
   return `<div class="smart-plugins-list-item-controls">${control_specs.map(build_control_html).join('')}${menu_button_html}</div>`;
 }
 
-async function render_controls(item, params = {}) {
-  const html = build_controls_html(item, params);
+function render_controls(item, params, row_state) {
+  const link_items = item.get_track_link_items(params.item_type);
+  const html = build_controls_html(item, params.item_type, row_state?.control_specs || [], link_items);
   const frag = this.create_doc_fragment(html);
   const container = frag.firstElementChild;
-  post_process_controls.call(this, item, container, params);
+  post_process_controls.call(this, item, container, params, link_items, row_state?.control_state);
   return container;
 }
 
-async function post_process_controls(item, container, params = {}) {
-  const item_type = String(params.item_type || params.track_item_type || item.display_item_type).trim();
-  const link_items = item.get_track_link_items(item_type);
+function post_process_controls(item, container, params, link_items, control_state) {
+  const { item_type } = params;
   const menu_button = container.querySelector('.smart-plugins-menu-button');
   if (menu_button) {
     setIcon(menu_button, 'menu');
@@ -232,6 +226,7 @@ async function post_process_controls(item, container, params = {}) {
     if (!toggle_host) continue;
 
     const toggle_item_type = toggle_control.getAttribute('data-item-type') || item_type;
+    const action = toggle_control.getAttribute('data-action');
     const toggle_value = toggle_control.getAttribute('data-value') === 'true';
     const toggle_disabled = toggle_control.getAttribute('data-disabled') === 'true';
     const toggle_label = toggle_control.getAttribute('data-label') || 'Enable plugin';
@@ -242,10 +237,28 @@ async function post_process_controls(item, container, params = {}) {
     toggle.toggleEl?.setAttribute?.('aria-label', toggle_label);
     toggle.setTooltip?.(toggle_label);
     toggle.onChange(async (next_value) => {
+      if (!next_value && action === 'install') return;
+      const label = toggle_control.querySelector('.smart-plugins-toggle-label');
+      const busy_text = next_value ? item.get_busy_text_for_track(toggle_item_type, action, control_state) : 'Disabling...';
       toggle.setDisabled(true);
-      await item.handle_toggle(toggle_item_type, next_value, params);
-      toggle.setValue(item.installed_type === toggle_item_type && item.is_enabled);
-      toggle.setDisabled(toggle_disabled);
+      toggle_control.setAttribute('aria-busy', 'true');
+      if (label) label.textContent = busy_text;
+      try {
+        // Another surface may be rebuilding the index. Never queue an old click.
+        const change = item.app.plugins._smart_plugin_change;
+        if (change) {
+          toggle.setValue(toggle_value);
+          if (label) label.textContent = 'Another change is in progress...';
+          await change;
+          return;
+        }
+        await item.handle_track_action(toggle_item_type, next_value ? action : 'disable', params);
+      } finally {
+        toggle_control.setAttribute('aria-busy', 'false');
+        if (label) label.textContent = toggle_label;
+        toggle.setValue(item.installed_type === toggle_item_type && item.is_enabled);
+        toggle.setDisabled(toggle_disabled);
+      }
     });
   }
 
@@ -255,51 +268,31 @@ async function post_process_controls(item, container, params = {}) {
       const action = button.getAttribute('data-action');
       if (!action) return;
 
-      const busy_text = params.track_item_type
-        ? item.get_busy_text_for_track(params.track_item_type, action)
-        : item.get_busy_text(action)
-      ;
-      if (busy_text) {
-        await run_busy_action(button, async () => {
-          if (params.track_item_type) {
-            await item.handle_track_action(params.track_item_type, action, params);
-            return;
-          }
-          await item.handle_action(action, params);
-        }, busy_text);
-        return;
-      }
-
-      if (params.track_item_type) {
-        await item.handle_track_action(params.track_item_type, action, params);
-        return;
-      }
-
-      await item.handle_action(action, params);
+      const busy_text = item.get_busy_text_for_track(item_type, action, control_state);
+      const run = () => item.handle_track_action(item_type, action, params);
+      if (busy_text) await run_busy_action(button, run, busy_text);
+      else await run();
     });
   }
-
-  return container;
 }
 
 function build_control_html(control_spec) {
+  const text = escape_html(control_spec.text || '');
   if (control_spec.type === 'status') {
-    return `<span class="core-installed-text">${control_spec.text}</span>`;
+    return `<span class="core-installed-text">${text}</span>`;
   }
 
   if (control_spec.type === 'toggle') {
-    return `<div class="smart-plugins-toggle-control" data-control-type="toggle" data-item-type="${control_spec.item_type || ''}" data-value="${control_spec.value === true}" data-disabled="${control_spec.disabled === true}" data-label="${control_spec.text || 'Enable plugin'}">
-      <span class="smart-plugins-toggle-label">${control_spec.text || ''}</span>
+    return `<div class="smart-plugins-toggle-control" data-control-type="toggle" data-action="${control_spec.action || 'enable'}" data-item-type="${control_spec.item_type || ''}" data-value="${control_spec.value === true}" data-disabled="${control_spec.disabled === true}" data-label="${text || 'Enable plugin'}">
+      <span class="smart-plugins-toggle-label">${text}</span>
       <span class="smart-plugins-toggle-host"></span>
     </div>`;
   }
 
   const class_name = control_spec.variant === 'primary' ? 'mod-cta' : '';
-  const title_attr = control_spec.title
-    ? ` title="${control_spec.title}" aria-label="${control_spec.title}"`
-    : ''
-  ;
-  return `<button class="${class_name}" data-action="${control_spec.action}"${title_attr}>${control_spec.text}</button>`;
+  const title = escape_html(control_spec.title || '');
+  const title_attr = title ? ` title="${title}" aria-label="${title}"` : '';
+  return `<button class="${class_name}" data-action="${control_spec.action}"${title_attr}>${text}</button>`;
 }
 
 async function run_busy_action(button, callback, busy_text) {

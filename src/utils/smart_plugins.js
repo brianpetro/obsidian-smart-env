@@ -1,4 +1,5 @@
 import { requestUrl } from 'obsidian';
+import { is_current_plugin_env, matches_plugin_release, normalize_positive_epoch_ms, plugin_is_running, plugin_recovery_required } from './smart_plugins_state.js';
 
 /**
  * If the user or test code sets window.SMART_SERVER_URL_OVERRIDE,
@@ -15,29 +16,6 @@ export function get_smart_server_url() {
 export const install_file_names = ['manifest.json', 'main.js', 'styles.css'];
 
 /**
- * Writes {fileName, data} to vault's baseFolder. Creates subfolders as needed.
- * Applies accessed_at timestamp to file creation and modification times
- * @param {import('obsidian').DataAdapter} adapter
- * @param {string} baseFolder
- * @param {{fileName:string, data:Uint8Array, accessed_at:number}[]} files
- */
-export async function write_files_with_adapter(adapter, baseFolder, files) {
-  const hasWriteBinary = typeof adapter.writeBinary === 'function';
-  if (!(await adapter.exists(baseFolder))) {
-    await adapter.mkdir(baseFolder);
-  }
-  for (const { fileName, data, accessed_at } of files) {
-    const fullPath = baseFolder + '/' + fileName;
-    if (hasWriteBinary) {
-      await adapter.writeBinary(fullPath, data, { ctime: accessed_at, mtime: accessed_at });
-    } else {
-      const text = new TextDecoder('utf-8').decode(data);
-      await adapter.write(fullPath, text, { ctime: accessed_at, mtime: accessed_at });
-    }
-  }
-}
-
-/**
  * Perform a Smart Plugins server request with optional Bearer auth.
  *
  * Uses `throw: false` so callers can preserve server messages on 401/403/500
@@ -52,7 +30,7 @@ export async function write_files_with_adapter(adapter, baseFolder, files) {
  * @param {string} [params.contentType]
  * @returns {Promise<any>}
  */
-export async function authenticated_smart_plugins_request(params = {}) {
+async function authenticated_smart_plugins_request(params = {}) {
   const request_path = String(params.path || '').trim();
   if (!request_path) {
     throw new Error('path required');
@@ -133,7 +111,7 @@ export async function fetch_plugin_file(repo_name, token, params = {}) {
  * @param {string} header_name
  * @returns {string}
  */
-export function get_response_header_value(response, header_name) {
+function get_response_header_value(response, header_name) {
   const normalized_header_name = String(header_name || '').trim().toLowerCase();
   if (!normalized_header_name) return '';
 
@@ -166,27 +144,13 @@ export function get_response_header_value(response, header_name) {
 }
 
 /**
- * Normalize an epoch-ms-like value.
- *
- * @param {any} value
- * @returns {number|null}
- */
-export function normalize_positive_epoch_ms(value) {
-  const numeric_value = Number(value);
-  if (!Number.isFinite(numeric_value) || numeric_value <= 0) {
-    return null;
-  }
-  return Math.round(numeric_value);
-}
-
-/**
  * Convert a plugin file response into text.
  *
  * @param {any} response
  * @param {string} file_name
  * @returns {string}
  */
-export function get_plugin_file_text(response, file_name) {
+function get_plugin_file_text(response, file_name) {
   if (typeof response?.text === 'string' && response.text.length) {
     return response.text;
   }
@@ -207,9 +171,21 @@ export function get_plugin_file_text(response, file_name) {
  *
  * @param {string} file_name
  * @param {any} response
+ * @param {string} [version] Requested Pro release tag, including its original prefix.
  * @returns {{fileName: string, data: Uint8Array, accessed_at: number}}
  */
-export function build_plugin_file_record(file_name, response) {
+export function build_plugin_file_record(file_name, response, version) {
+  if (version) {
+    const actual_file = get_response_header_value(response, 'x-plugin-file');
+    const actual_version = get_response_header_value(response, 'x-plugin-version');
+    // Older hosts may omit headers. Always verify the downloaded manifest too.
+    if ((actual_file && actual_file !== file_name) || (actual_version && actual_version !== version)) {
+      throw new Error('The downloaded release changed. Refresh Smart Plugins and try again.');
+    }
+    if (typeof response.text !== 'string' && !(response.arrayBuffer instanceof ArrayBuffer)) {
+      throw new Error(`Missing downloaded data for ${file_name}.`);
+    }
+  }
   return {
     fileName: file_name,
     data: new TextEncoder().encode(get_plugin_file_text(response, file_name)),
@@ -219,37 +195,167 @@ export function build_plugin_file_record(file_name, response) {
   };
 }
 
-/**
- * Persists the current enabled plugins to the configuration file.
- *
- * The configuration file is assumed to be "app.json" in the vault root. Its structure is:
- *
- * {
- *   "enabled_plugins": [ "plugin_id1", "plugin_id2", ... ]
- * }
- *
- * @param {object} app - The Obsidian app instance.
- * @param {string} plugin_id
- * @returns {Promise<void>}
- */
-export async function enable_plugin(app, plugin_id) {
-  await app.plugins.enablePlugin(plugin_id);
-  app.plugins.enabledPlugins.add(plugin_id);
-  app.plugins.requestSaveConfig();
-  app.plugins.loadManifests();
+// Store surfaces share the host manifest index. A second change must never
+// infer an uninstalled plugin from another change's in-progress scan.
+export async function with_smart_plugin_change(env, change) {
+  const app = env.obsidian_app;
+  if (!app?.plugins || !is_current_plugin_env(env, app)) {
+    throw new Error('Reopen Smart Plugins in the current vault.');
+  }
+  const plugins = app.plugins;
+  if (plugin_recovery_required(env)) {
+    throw new Error('Reload Obsidian to verify installed plugins before making more changes.');
+  }
+  if (plugins._smart_plugin_change) throw new Error('Another plugin change is in progress.');
+  // Capture the selection synchronously. Repaints wait for completion even on failure.
+  const known = Object.keys(plugins.manifests);
+  let finish;
+  plugins._smart_plugin_change = new Promise(resolve => { finish = resolve; });
+  try {
+    return await change(app, known);
+  } catch (error) {
+    if (error.rollback_succeeded === false) {
+      env.smart_plugins_recovery_required = true;
+      error.message = `Recovery incomplete. Restore the files for ${error.plugin_id} before reloading Obsidian. ${error.message}`;
+    }
+    throw error;
+  } finally {
+    // Native install, activation and preference saves can damage the index even on failure.
+    if (!env.smart_plugins_recovery_required && known.some(id => !plugins.manifests?.[id])) {
+      try {
+        await refresh_plugin_manifests(env, null, known, app);
+      } catch {
+        // The scan flags incomplete discovery. Keep the original failure for the caller.
+      }
+    }
+    delete plugins._smart_plugin_change;
+    finish();
+  }
 }
 
-/**
- * Persist a disabled plugin without unloading its active runtime instance.
- * The change takes effect after Obsidian reloads.
- *
- * @param {object} app - The Obsidian app instance.
- * @param {string} plugin_id
- * @returns {Promise<void>}
- */
-export async function disable_plugin(app, plugin_id) {
-  app.plugins.enabledPlugins.delete(plugin_id);
-  app.plugins.requestSaveConfig();
+/** Read only the small manifest during a local repaint. Absence and a failed read are distinct. */
+async function read_plugin_manifest(adapter, dir) {
+  const path = dir + '/manifest.json';
+  return await adapter.exists(path) ? JSON.parse(await adapter.read(path)) : null;
+}
+
+/** Pending files can legitimately differ from an older running manifest until reload. */
+export async function reconcile_pending_installs(env, groups) {
+  const { plugins, vault } = env.obsidian_app;
+  let changed = false;
+  for (const [plugin_id, pending] of Object.entries(env.pending_plugin_installs)) {
+    const dir = vault.configDir + '/plugins/' + plugin_id;
+    try {
+      const disk = await read_plugin_manifest(vault.adapter, dir);
+      if (plugins._smart_plugin_change || env.pending_plugin_installs[plugin_id] !== pending) return;
+      const indexed = plugins.manifests?.[plugin_id];
+      const has_core_track = groups.get(plugin_id)?.has_core_track;
+      const removed = !disk && !indexed;
+      const replaced = disk?.id === plugin_id && indexed?.id === plugin_id && disk.name === indexed.name
+        && disk.version === indexed.version && (!indexed.dir || indexed.dir === dir)
+        && !matches_plugin_release(disk, { plugin_id, ...pending, has_core_track });
+      if (removed || replaced) {
+        delete env.pending_plugin_installs[plugin_id];
+        changed = true;
+      }
+    } catch {
+      // An unreadable or half-written manifest is not evidence of removal.
+    }
+  }
+  return changed;
+}
+
+/** Validate the local target even when the host still has a matching cached entry. */
+export async function verify_plugin_files(app, release, require_script = true) {
+  const { adapter, configDir } = app.vault;
+  const root = configDir + '/plugins/';
+  const dir = release.dir || root + release.plugin_id;
+  const folder = dir.slice(root.length);
+  if (!dir.startsWith(root) || !folder || folder === '.' || folder === '..' || /[\\/]/.test(folder)) {
+    throw new Error('Check the installed plugin folder before continuing.');
+  }
+  const manifest = await read_plugin_manifest(adapter, dir);
+  const script = dir + '/main.js';
+  const matches = matches_plugin_release(manifest, release);
+  if (matches && !require_script) return;
+  if (matches && await adapter.exists(script)) {
+    // Avoid reading a large native bundle in full when the adapter supplies its size.
+    const stat = await adapter.stat?.(script);
+    if (stat?.type !== 'folder' && (stat?.size != null ? stat.size > 0 : (await adapter.read(script))?.trim())) return;
+  }
+  throw new Error('Plugin files for ' + release.plugin_id + ' changed. Reload Obsidian to verify the installation.');
+}
+
+/** Before reinstall, require a complete scan. After a commit, report discovery failures as warnings. */
+export async function refresh_plugin_manifests(env, release, known, app = env.obsidian_app) {
+  if (!is_current_plugin_env(env, app)) throw new Error('Reopen Smart Plugins in the current vault.');
+  const plugins = app.plugins;
+  known ??= Object.keys(plugins.manifests || {});
+  let scanned = false;
+  try {
+    scanned = await plugins.loadManifests() !== false;
+  } catch (error) {
+    console.warn('[smart-plugins] Manifest refresh failed', error);
+  }
+  const complete = plugins.manifests && known.every(id => plugins.manifests[id]);
+  if (!release) {
+    if (scanned && complete) return null;
+    env.smart_plugins_recovery_required = 'discovery';
+    throw new Error('Could not verify installed plugins. Reload Obsidian before reinstalling.');
+  }
+  if (!complete || !matches_plugin_release(plugins.manifests[release.plugin_id], release)) {
+    env.smart_plugins_recovery_required = 'discovery';
+  } else if (scanned) return null;
+  return 'Changes saved. Reload Obsidian to verify installed plugins.';
+}
+
+/** Change the saved preference without unloading the running plugin. */
+export async function save_plugin_enabled(app, plugin_id, enabled, previous = app.plugins.enabledPlugins.has(plugin_id)) {
+  const plugins = app.plugins;
+  if (previous === enabled && plugins.enabledPlugins.has(plugin_id) === enabled) return;
+  const set_enabled = value => value
+    ? plugins.enabledPlugins.add(plugin_id)
+    : plugins.enabledPlugins.delete(plugin_id);
+  set_enabled(enabled);
+  try {
+    if (await plugins.requestSaveConfig() === false || plugins.enabledPlugins.has(plugin_id) !== enabled) {
+      throw new Error('Could not save the plugin preference.');
+    }
+  } catch (error) {
+    set_enabled(previous);
+    throw error;
+  }
+}
+
+/** A host may start the runtime and change the preference independently. */
+export async function enable_plugin(app, plugin_id, env, release, previous = app.plugins.enabledPlugins.has(plugin_id), known) {
+  const plugins = app.plugins;
+  if (env && !is_current_plugin_env(env, app)) throw new Error('Reopen Smart Plugins in the current vault.');
+  const running = plugin_is_running(app, plugin_id);
+  if (!running) {
+    try {
+      if (await plugins.enablePlugin(plugin_id) === false || (env && !is_current_plugin_env(env, app))) {
+        throw new Error(`Obsidian could not enable ${plugin_id}.`);
+      }
+    } catch (error) {
+      // Activation can mutate the set before reporting failure.
+      if (previous) {
+        plugins.enabledPlugins.add(plugin_id);
+        if (env && !plugin_is_running(app, plugin_id)) env.plugin_states[plugin_id] = 'deferred';
+      } else plugins.enabledPlugins.delete(plugin_id);
+      throw error;
+    }
+  }
+  await save_plugin_enabled(app, plugin_id, true, previous);
+  if (running) return;
+  // Obsidian clears the index before repopulating it. Never paint the gap.
+  if (!env) return await plugins.loadManifests();
+  const warning = await refresh_plugin_manifests(env, release, known, app);
+  if (!plugin_is_running(app, plugin_id) && env.plugin_states?.[plugin_id] !== 'deferred') {
+    env.plugin_states[plugin_id] = 'deferred';
+    return warning || 'Reload Obsidian to activate ' + plugin_id + '.';
+  }
+  return warning;
 }
 
 /**
