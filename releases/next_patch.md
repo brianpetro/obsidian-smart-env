@@ -79,3 +79,10 @@ Bump module versions to 1.0.5 for consistency across components and actions
 - Prevented duplicate menu actions when multiple Smart Plugins are enabled.
 - Improved menu reliability when enabling, disabling, or updating Smart Plugins.
 - Faster menus when working with large vaults.
+
+
+- Redesigned plugin browser with a cleaner, more compact layout that follows your Obsidian theme.
+- See Core and Pro editions side by side, with clearer indicators for installed versions and available updates.
+- Find and manage plugins faster with search, filters, and a new Compact view.
+- Open plugin settings directly from the gear icon.
+- Discover relevant Pro features while browsing, even when signed out.
