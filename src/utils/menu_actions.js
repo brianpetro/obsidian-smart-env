@@ -1,6 +1,7 @@
 import {
   get_scope_env,
   is_action_scope_compatible,
+  resolve_action_scope,
   run_action_entry,
 } from 'smart-environment';
 
@@ -119,6 +120,82 @@ export function collect_menu_entries(env, menu_key) {
   });
 
   return Array.from(entries.values());
+}
+
+/**
+ * Index only native placements from the converged action config, once at load.
+ * The contributing main supplies the plugin instance and owns cleanup. Never
+ * bind every placement to the first plugin that happened to start SmartEnv.
+ */
+export function collect_native_menus(env) {
+  const menus = new Map();
+  const configs = Object.values(env.smart_env_configs || {});
+  for (const [action_key, action_entry] of Object.entries(env.config.actions || {})) {
+    for (const key of Object.keys(action_entry?.menus || {})) {
+      if (!key.startsWith('obsidian:')) continue;
+      const event = key.slice('obsidian:'.length);
+      const menu_spec = get_menu_spec(action_entry, key);
+      if (!event.endsWith('-menu') || !menu_spec) continue;
+
+      const contributors = configs.filter(config => config?.opts?.actions?.[action_key]?.menus?.[key]);
+      const owner = contributors.find(config => config.opts.actions[action_key].action === action_entry.action)
+        || contributors[0];
+      const plugin = owner?.main;
+      if (plugin) {
+        const id = plugin.manifest.id;
+        const active = plugin.app?.plugins?.plugins?.[id];
+        if (plugin._loaded === false || (active && active !== plugin) || env.plugin_states?.[id] === 'deferred') continue;
+      }
+      if (!menus.has(event)) menus.set(event, []);
+      menus.get(event).push({ action_key, action_entry, menu_spec, plugin });
+    }
+  }
+  for (const [event, entries] of menus) {
+    menus.set(event, new Set(entries.sort(compare_entries)));
+  }
+  return menus;
+}
+
+const native_actions = new WeakMap();
+
+/**
+ * Native menus can combine actions on different scopes. As in commands,
+ * params and get_scope are synchronous projections of the host context.
+ * use_smart_source requests a validated source or known miss for a file.
+ * Only projected params reach the action. Plugin-built menus retain their
+ * explicit scope and click-time params.
+ */
+export function build_native_menu(env, menu_key, menu, entries, event) {
+  if (!native_actions.has(menu)) native_actions.set(menu, new Set());
+  const added = native_actions.get(menu);
+  for (const entry of entries) {
+    const { action_key, action_entry, menu_spec, plugin } = entry;
+    if (added.has(action_key)) continue;
+    if (Array.isArray(menu.items) && menu.items.some(item => item?._action_key === action_key)) continue;
+    try {
+      const native = menu_spec.use_smart_source ? event.get_source?.() : event;
+      if (!native) continue;
+      const context = { env, plugin, native, menu, menu_key, action_key, action_entry };
+      const params = resolve_params(menu_spec.params, context);
+      const scope = menu_spec.get_scope
+        ? menu_spec.get_scope({ ...context, params })
+        : resolve_action_scope(env, action_key, action_entry, params);
+      if ((scope !== env || action_entry.action_scope)
+        && !is_action_scope_compatible(env, action_entry.action_scope, scope)) continue;
+
+      const menu_ctx = create_menu_ctx(env, menu_key, menu, scope, params, entry, native);
+      if (!should_show(menu_ctx)) continue;
+      menu_ctx.is_current = () => entries.has(entry)
+        && (!native.is_current || (native.is_current() && should_show(menu_ctx)));
+      build_menu_entry(menu_ctx);
+      added.add(action_key);
+      if (menu_spec.build) bind_submenu_hover(menu);
+    } catch (error) {
+      // One placement must not block other plugins sharing this listener.
+      console.error(`Menu action unavailable: ${menu_key}:${action_key}`, error);
+    }
+  }
+  return menu;
 }
 
 function resolve_menu_contexts(env, menu_key, menu, scope, params) {
@@ -262,7 +339,7 @@ function build_menu_entry(menu_ctx) {
   add_item(menu_ctx);
 }
 
-function create_menu_ctx(env, menu_key, menu, scope, params, entry) {
+function create_menu_ctx(env, menu_key, menu, scope, params, entry, native) {
   const menu_spec = entry.menu_spec;
   const menu_ctx = {
     env,
@@ -270,6 +347,8 @@ function create_menu_ctx(env, menu_key, menu, scope, params, entry) {
     menu,
     scope,
     params,
+    native,
+    plugin: entry.plugin,
     action_key: entry.action_key,
     action_entry: entry.action_entry,
     menu_spec,
@@ -288,7 +367,8 @@ function create_menu_ctx(env, menu_key, menu, scope, params, entry) {
       ;
     },
     async run(run_params = {}, event = null) {
-      const spec_params = resolve_params(
+      if (menu_ctx.is_current && !menu_ctx.is_current()) return false;
+      const spec_params = native ? {} : resolve_params(
         menu_spec.params,
         menu_ctx,
         event,
@@ -311,15 +391,15 @@ function create_menu_ctx(env, menu_key, menu, scope, params, entry) {
         ...run_params,
       };
 
-      return await run_action_entry(
-        scope,
-        entry.action_key,
-        action_params,
-        {
-          event_source: menu_spec.event_source
-            || menu_ctx.event_source,
-        },
-      );
+      try {
+        return await run_action_entry(scope, entry.action_key, action_params, {
+          event_source: menu_spec.event_source || menu_ctx.event_source,
+        });
+      } catch (error) {
+        if (!menu_spec.on_error) throw error;
+        menu_spec.on_error(error, menu_ctx);
+        return false;
+      }
     },
   };
 

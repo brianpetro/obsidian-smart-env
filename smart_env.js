@@ -34,6 +34,7 @@ import {
   build_menu as build_registered_menu,
   resolve_menu_actions as resolve_registered_menu_actions,
 } from './src/utils/menu_actions.js';
+import { register_native_menus } from './src/utils/register_native_menus.js';
 import menu_styles from './src/utils/menu_actions.css';
 void menu_styles; // The shared build collects this import into dist/styles.css; no runtime injection.
 
@@ -234,12 +235,25 @@ export class SmartEnv extends BaseSmartEnv {
       const plugin_id = this.smart_env_configs[main_key]?.main?.manifest?.id || 'unknown-plugin';
       this.plugin_states[plugin_id] = 'loaded';
     });
-
-    if (!this._registered_ctx_menu_actions) {
-      this._registered_ctx_menu_actions = true;
-    }
-
   }
+
+  async load(...args) {
+    const result = await super.load(...args);
+    // Only the winning environment can subscribe, after Core or Pro finishes loading.
+    if (this.state === 'loaded' && this.global_ref.smart_env === this) {
+      register_native_menus(this);
+    }
+    return result;
+  }
+
+  static async wait_for(opts) {
+    const env = await super.wait_for(opts);
+    // During a rolling update an older bundle can own the locked environment.
+    // Its load() lacks the native registrar. The first updated waiter supplies it.
+    if (env.state === 'loaded' && !env._native_menus_teardown) register_native_menus(env);
+    return env;
+  }
+
   handle_env_load_attempt_after_loaded() {
     handle_env_load_attempt_after_loaded(this);
   }
@@ -281,6 +295,7 @@ export class SmartEnv extends BaseSmartEnv {
 
   unload() {
     console.warn('Unloading SmartEnv');
+    this._native_menus_teardown?.();
     delete this._smart_plugins_oauth_state;
     this._embedding_model_change_unsubscribe?.();
     this._embedding_model_change_unsubscribe = null;
