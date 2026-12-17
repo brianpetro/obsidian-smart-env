@@ -84,15 +84,15 @@ export function post_process(env, container, params = {}) {
 
   if (auth_state === 'signed_out' || !token) {
     const setting = new Setting(container)
-      .setName('Connect account')
-      .setDesc('Log in with the key provided in your Pro welcome email.')
+      .setName('Signed out')
+      .setDesc('Core plugins work without an account.')
     ;
 
     setting.controlEl.classList.add('smart-plugins-login-actions');
     manual_login_parent = setting.controlEl;
 
     setting.addButton((btn) => {
-      btn.setButtonText('Login');
+      btn.setButtonText('Sign in');
       btn.onClick(() => {
         const login_url = build_smart_plugins_oauth_url(env);
         window.open(login_url, '_external');
@@ -111,7 +111,7 @@ export function post_process(env, container, params = {}) {
     alternative.classList.add('smart-plugins-login-alternative');
     const copy_link = document.createElement('a');
     copy_link.href = '#';
-    copy_link.textContent = 'Copy link to login instead';
+    copy_link.textContent = 'Sign in manually';
     copy_link.addEventListener('click', (event) => {
       event.preventDefault();
       render_manual_login_link(build_smart_plugins_oauth_url(env));
@@ -174,7 +174,7 @@ export function post_process(env, container, params = {}) {
     });
   }
   setting.addButton((btn) => {
-    btn.setButtonText('Logout');
+    btn.setButtonText('Sign out');
     btn.onClick(logout);
   });
   return container;

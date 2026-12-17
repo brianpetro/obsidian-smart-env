@@ -5,6 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { merge_env_config } from 'smart-environment/utils/merge_env_config.js';
+import { escape_html } from 'smart-utils/escape_html.js';
 import * as state from '../../utils/smart_plugins_state.js';
 
 function create_element() {
@@ -74,7 +75,7 @@ function load_component(params = {}) {
   const source = full_source
     .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];\s*/gm, '')
     .replace(/\bexport\s+(?=(?:async\s+)?function|class|const)/g, '')
-    .concat('\nmodule.exports = { render, post_process };\n')
+    .concat('\nmodule.exports = { build_html, render, post_process, get_benefit_item, PluginListItem };\n')
   ;
 
   const context = vm.createContext({
@@ -245,25 +246,16 @@ test('Store refresh events rerender without refreshing manifests', async (t) => 
 
 
 test('Store layout keeps account state full width without inherited heading styles', (t) => {
-  const dir_name = path.dirname(fileURLToPath(import.meta.url));
-  const file_path = path.join(dir_name, 'list.js');
-  const source = fs.readFileSync(file_path, 'utf8');
-
+  const source = load_component().build_html();
   t.true(source.includes('<div class="pro-plugins-container">'));
   t.true(source.includes('<div class="setting-group smart-plugins-store">'));
   t.true(source.includes('<div class="smart-plugins-login"></div>'));
-  t.true(source.includes('<div class="smart-plugins-intro" role="group" aria-label="Smart Plugin tracks">'));
-  t.true(source.includes('smart-plugins-track-guide-item'));
-  t.true(source.includes('data-smart-plugins-pro-badge'));
-  t.true(source.includes('data-source="plugin-store-track-guide"'));
-  t.is(
-    (source.match(/https:\/\/smartconnections\.app\/pro-plugins\//g) || []).length,
-    1
-  );
-  t.true(source.includes('<div class="smart-plugins-marketing-section">'));
-  t.true(source.includes('<div class="smart-plugins-marketing-title">More from Smart Plugins</div>'));
-  t.true(source.includes('<p class="smart-plugins-footer">'));
-  t.true(source.indexOf('smart-plugins-marketing-section') < source.indexOf('smart-plugins-onboarding'));
+  t.true(source.includes('smart-plugins-search-button'));
+  t.true(source.includes('smart-plugins-filter-button'));
+  t.true(source.includes('smart-plugins-onboarding'));
+  t.false(source.includes('smart-plugins-track-guide-item'));
+  t.false(source.includes('Compare Smart Plugins'));
+  t.false(source.includes('smart-plugins-marketing-section'));
   t.false(source.includes('pro-plugins-container setting-item-heading'));
   t.false(source.includes('<div class="setting-item setting-item-heading">'));
 });
@@ -347,4 +339,63 @@ test('Equal Store records use the newer environment in either load order', (t) =
     merge_env_config(merged, old_first ? new_config : old_config);
     t.is(merged.components.smart_plugins_list.render, render);
   }
+});
+
+test('Classic rows keep the installed build, the lock and the settings action on the correct track', (t) => {
+  const { PluginListItem, get_benefit_item } = load_component();
+  const source = fs.readFileSync(new URL('./list_item.js', import.meta.url), 'utf8')
+    .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];\s*/gm, '')
+    .replace(/\bexport\s+(?=(?:async\s+)?function)/g, '');
+  const { build_html, render_controls } = vm.runInNewContext(
+    source + '\n;({ build_html, render_controls })', { escape_html, ...state }
+  );
+  const view = { create_doc_fragment(html) {
+    return { firstElementChild: { ...create_element(), html } };
+  } };
+  const id = 'smart-connections';
+  const group = catalog.build_plugin_groups(catalog.default_smart_plugins_list()).get(id);
+  group.core.version = '4.7.2';
+  group.pro.version = '4.8.4';
+  const item_for = (type, enabled, version, entitled = false) => {
+    const name = type === 'pro' ? 'Connections Pro' : 'Smart Connections';
+    const plugins = {
+      manifests: type ? { [id]: { id, name, version } } : {},
+      enabledPlugins: new Set(enabled ? [id] : []),
+      plugins: enabled ? { [id]: { manifest: { version } } } : {},
+    };
+    const env = { obsidian_app: { plugins }, plugin_states: { [id]: 'loaded' } };
+    return new PluginListItem(env, { ...group, pro: { ...group.pro, entitled } });
+  };
+  const controls = item => render_controls.call(view, item, { item_type: item.computed_state.row.item_type }, item.computed_state).html;
+  const core = item_for('core', true, '4.7.2');
+  const html = build_html(core, { pro_benefit: 'Filter by folder with Pro' });
+  t.is((html.match(/pro-plugins-list-item/g) || []).length, 1);
+  t.is((html.match(/smart-plugins-installed/g) || []).length, 1);
+  t.true(html.indexOf('v4.7.2') < html.indexOf('smart-plugins-installed'));
+  t.true(html.indexOf('smart-plugins-installed') < html.indexOf('v4.8.4'));
+  t.true(html.includes('data-icon-name="lock"'));
+  t.true(html.includes('Filter by folder with Pro'));
+  t.true(controls(core).includes('data-action="open_settings"'));
+  t.false(controls(core).includes('Open settings'));
+  t.false(controls(core).includes('data-action="install"'));
+  t.is(get_benefit_item([core], {}), core);
+  t.falsy(get_benefit_item([core], {}, 'smart-context'));
+  t.falsy(get_benefit_item([core], { rejected: true }));
+  t.falsy(get_benefit_item([core], { sub_exp: Date.now() + 10000 }));
+
+  const disabled = item_for('core', false, '4.7.2');
+  const outdated = item_for('core', true, '4.7.1');
+  const pro = item_for('pro', true, '4.8.4');
+  const paid = item_for('core', true, '4.7.2', true);
+  for (const item of [disabled, outdated, pro, paid]) t.falsy(get_benefit_item([item], {}));
+  t.true(controls(disabled).includes('Disabled'));
+  t.true(build_html(disabled).includes('smart-plugins-installed'));
+  t.true(build_html(outdated).includes('v4.7.1'));
+  t.true(controls(outdated).includes('Update to v4.7.2'));
+  t.true(controls(paid).includes('data-item-type="pro" data-action="install"'));
+  t.true(controls(paid).includes('Replace Core with Pro'));
+  t.true(build_html(pro).includes('smart-plugins-included'));
+  t.false(build_html(pro).includes('v4.7.2'));
+  t.false(build_html(pro).includes('data-icon-name="lock"'));
+  t.is((controls(pro).match(/data-control-type="toggle"/g) || []).length, 1);
 });

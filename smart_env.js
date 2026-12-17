@@ -343,8 +343,8 @@ export class SmartEnv extends BaseSmartEnv {
       this.open_notifications_feed_modal?.();
     });
 
-    this.events.on('smart_plugins:browse', () => {
-      this.browse_smart_plugins?.();
+    this.events.on('smart_plugins:browse', (event) => {
+      this.browse_smart_plugins?.(event?.event_source);
     });
 
     this.events.on('smart_env:load_mobile_requested', () => {
@@ -662,11 +662,11 @@ export class SmartEnv extends BaseSmartEnv {
     modal.open();
   }
 
-  browse_smart_plugins() {
+  browse_smart_plugins(event_source = '') {
     if (document.querySelector('.smart-env-pro-plugins-modal')) return;
     const BrowseSmartPluginsClass = this.config?.modals?.browse_plugins_modal?.class;
     if (typeof BrowseSmartPluginsClass !== 'function') return;
-    const modal = new BrowseSmartPluginsClass(this.obsidian_app, this);
+    const modal = new BrowseSmartPluginsClass(this.obsidian_app, this, event_source);
     modal.open();
   }
 

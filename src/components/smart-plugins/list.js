@@ -1,4 +1,4 @@
-import { MarkdownRenderer, requestUrl, setIcon } from 'obsidian';
+import { MarkdownRenderer, Menu, SearchComponent, requestUrl, setIcon } from 'obsidian';
 import {
   fetch_server_plugin_list,
   reconcile_pending_installs,
@@ -32,25 +32,27 @@ import { convert_to_time_ago } from 'smart-utils/convert_to_time_ago.js';
 import { convert_to_time_until } from 'smart-utils/convert_to_time_until.js';
 import { get_smart_plugins_session, get_smart_plugins_token } from '../../../utils/sc_oauth.js';
 
-const SMART_PLUGINS_DESC = `
-  <div class="smart-plugins-track-guide-item">
-    <a class="smart-plugin-track-badge smart-plugin-core-track-badge" href="https://smartconnections.app/core-plugins/?utm_source=plugin-store-track-guide" target="_external">Core</a>
-    <span class="smart-plugins-track-guide-copy">Essential functionality and a &quot;just works&quot; experience.</span>
-  </div>
-  <div class="smart-plugins-track-guide-item">
-    <button type="button" class="smart-plugin-track-badge smart-plugin-pro-badge" data-smart-plugins-pro-badge data-source="plugin-store-track-guide" aria-label="Learn about Pro plugins" title="Learn about Pro plugins">Pro</button>
-    <span class="smart-plugins-track-guide-copy">Advanced configuration and features for Obsidian AI experts. <a href="https://smartconnections.app/smart-plugins/?utm_source=plugin-store-track-guide" target="_external">Compare Smart Plugins</a>.</span>
-  </div>
-`;
 const PRO_PLUGINS_URL = 'https://smartconnections.app/pro-plugins/';
-const PRO_PLUGINS_FOOTER = `All Pro plugins include advanced configurations and additional model providers. Pro users get priority support via email. <a href="${PRO_PLUGINS_URL}?utm_source=plugin-store" target="_external">Learn more</a> about Pro Plugins.`;
+const pro_benefits = new Map([
+  ['smart-connections', 'Limit matches to one project folder with Pro'],
+  ['smart-context', 'Include just one section with Pro'],
+  ['smart-chatgpt', 'Keep conversations in your notes with Pro'],
+]);
 
 export function build_html(env, params = {}) {
   return `
     <div class="pro-plugins-container">
       <div class="setting-group smart-plugins-store">
         <div class="smart-plugins-login"></div>
-        <div class="smart-plugins-intro" role="group" aria-label="Smart Plugin tracks">${SMART_PLUGINS_DESC}</div>
+        <div class="smart-plugins-tools">
+          <button type="button" class="clickable-icon smart-plugins-search-button" aria-label="Search plugins" aria-expanded="false"></button>
+          <button type="button" class="clickable-icon smart-plugins-filter-button" aria-label="Filter and manage plugins" aria-haspopup="menu"></button>
+        </div>
+        <div class="smart-plugins-toolbar" hidden>
+          <div class="smart-plugins-search"></div>
+          <button type="button" class="smart-plugins-reset" hidden></button>
+          <span class="smart-plugins-count" role="status"></span>
+        </div>
         <div class="smart-plugins-server-message callout" data-callout="note" style="display:none;">
           <div class="callout-title">
             <div class="callout-icon"></div>
@@ -68,11 +70,10 @@ export function build_html(env, params = {}) {
           </div>
           <div class="smart-plugins-experimental-list"></div>
         </div>
-        <div class="smart-plugins-marketing-section">
-          <div class="smart-plugins-marketing-title">More from Smart Plugins</div>
-          <p class="smart-plugins-footer">${PRO_PLUGINS_FOOTER}</p>
+        <details class="smart-plugins-getting-started">
+          <summary>Getting started email series</summary>
           <div class="smart-plugins-onboarding"></div>
-        </div>
+        </details>
       </div>
     </div>
   `;
@@ -89,6 +90,131 @@ export async function render(env, params = {}) {
   return container;
 }
 
+// One task-specific link per visit. A known subscriber may only need to sign in.
+function get_benefit_item(items, result, context_id) {
+  if (result.rejected || normalize_positive_epoch_ms(result.sub_exp)) return;
+  if (items.some(item => item.is_entitled || item.item_sub_exp || item.pro_companion?.item_sub_exp || item.installed_type === 'pro')) return;
+  return items.find(item => (!context_id || item.plugin_id === context_id)
+    && pro_benefits.has(item.plugin_id) && item.installed_type === 'core'
+    && item.is_loaded && !item.is_deferred && !item.pending_install && !item.should_update
+    && (item.has_pro_plugin || item.pro_companion));
+}
+
+// Filter the committed rows in place. Searching never refreshes the catalog,
+// changes the selected release or creates additional installation controls.
+function setup_filters(container, app, experimental_section) {
+  const toolbar = container.querySelector('.smart-plugins-toolbar');
+  if (!toolbar) return;
+  const find = container.querySelector('.smart-plugins-search-button');
+  const filter = container.querySelector('.smart-plugins-filter-button');
+  const reset = toolbar.querySelector('.smart-plugins-reset');
+  const count = toolbar.querySelector('.smart-plugins-count');
+  const search = new SearchComponent(toolbar.querySelector('.smart-plugins-search'));
+  search.setPlaceholder('Search plugins...');
+  search.inputEl.setAttribute('aria-label', 'Search plugins');
+  setIcon(find, 'search');
+  setIcon(filter, 'list-filter');
+  const scopes = [
+    ['All plugins', () => true],
+    ['Installed', item => item.is_installed],
+    ['Enabled', item => item.is_installed && item.is_enabled],
+    ['Disabled', item => item.is_installed && !item.is_enabled],
+    ['Updates', item => !item.pending_disable && item.should_update],
+    ['Needs reload', item => item.is_deferred || item.pending_disable || item.has_outdated_env_compatibility],
+    ['Not installed', item => !item.is_installed],
+    ['Core installed', item => item.installed_type === 'core'],
+    ['Pro installed', item => item.installed_type === 'pro'],
+  ];
+  let rows = [];
+  let scope = scopes[0];
+  let compact = false;
+  let searching = false;
+  let query = [];
+  const matches_query = text => query.every(word => text.includes(word));
+  const apply = () => {
+    query = search.inputEl.value.trim().toLowerCase().split(/\s+/).map(word => word.replace(/^v(?=\d+\.)/, ''));
+    const filtered = scope !== scopes[0];
+    const managing = searching || filtered || compact || !!search.inputEl.value;
+    let matches = 0;
+    let experimental = false;
+    for (const { item, element, text } of rows) {
+      element.hidden = !scope[1](item) || !matches_query(text);
+      if (element.hidden) continue;
+      matches++;
+      if (item.is_experimental) experimental = true;
+    }
+    experimental_section.style.display = experimental ? '' : 'none';
+    container.classList.toggle('is-compact', compact);
+    container.classList.toggle('is-managing', managing);
+    toolbar.hidden = !managing;
+    reset.hidden = !filtered;
+    reset.textContent = scope[0] + ' ×';
+    reset.setAttribute('aria-label', 'Clear ' + scope[0] + ' filter');
+    find.setAttribute('aria-expanded', String(managing));
+    filter.classList.toggle('is-active', filtered || compact);
+    count.textContent = matches ? matches + (matches === 1 ? ' plugin' : ' plugins') : 'No matching plugins';
+  };
+  const show_search = (open) => {
+    searching = open;
+    if (!open) search.setValue('');
+    apply();
+    if (open) search.inputEl.focus();
+    else find.focus();
+  };
+  search.onChange(apply);
+  search.inputEl.addEventListener('focus', () => { searching = true; });
+  container.addEventListener('keydown', event => {
+    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const from_search = event.target === search.inputEl;
+    if (from_search ? event.key !== 'ArrowDown' : !event.target?.classList?.contains('smart-plugins-item-title')) return;
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const visible = rows.filter(row => !row.element.hidden);
+    const index = from_search ? -1 : visible.findIndex(row => row.element.contains(event.target));
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? visible.length - 1
+      : index + (event.key === 'ArrowDown' ? 1 : -1);
+    event.preventDefault();
+    if (next < 0) show_search(true);
+    else visible[next]?.element.querySelector('.smart-plugins-item-title')?.focus();
+  });
+  search.inputEl.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    event.stopPropagation();
+    event.preventDefault();
+    if (search.inputEl.value) {
+      search.setValue('');
+      apply();
+    } else show_search(false);
+  });
+  find.addEventListener('click', () => show_search(!searching || compact || scope !== scopes[0]));
+  reset.addEventListener('click', () => {
+    scope = scopes[0];
+    apply();
+    (toolbar.hidden ? filter : search.inputEl).focus();
+  });
+  filter.addEventListener('click', event => {
+    const menu = new Menu(app);
+    menu.addItem(entry => entry.setTitle(compact ? 'Classic list' : 'Compact list')
+      .setIcon(compact ? 'rows-2' : 'list').onClick(() => {
+        compact = !compact;
+        apply();
+      }));
+    menu.addSeparator();
+    for (const option of scopes) {
+      const total = rows.filter(({ item, text }) => matches_query(text) && option[1](item)).length;
+      menu.addItem(entry => entry.setTitle(option[0] + ' (' + total + ')')
+        .setChecked(scope === option).onClick(() => {
+          scope = option;
+          apply();
+        }));
+    }
+    menu.showAtMouseEvent(event);
+  });
+  return entries => {
+    rows = entries;
+    apply();
+  };
+}
+
 export async function post_process(env, container, params = {}) {
   const plugin = env.plugin || null;
   const app = env.obsidian_app;
@@ -98,6 +224,8 @@ export async function post_process(env, container, params = {}) {
   const official_list_el = container.querySelector('.smart-plugins-official-list');
   const experimental_section_el = container.querySelector('.smart-plugins-experimental-section');
   const experimental_list_el = container.querySelector('.smart-plugins-experimental-list');
+  const filter_rows = setup_filters(container, app, experimental_section_el);
+  let context_id = params.context_id === 'smart-environment' ? null : params.context_id;
   const server_message_el = container.querySelector('.smart-plugins-server-message');
   const server_message_icon_el = server_message_el?.querySelector('.callout-icon');
   const server_message_title_el = server_message_el?.querySelector('.callout-title-inner');
@@ -144,7 +272,7 @@ export async function post_process(env, container, params = {}) {
     }
     if (server_message_icon_el) setIcon(server_message_icon_el, warning ? 'alert-triangle' : 'info');
   };
-  const render_plugin_items = async (plugin_items, current) => {
+  const render_plugin_items = async (plugin_items, current, benefit_item) => {
     const rows = [];
     for (const item of plugin_items) {
       const row = await render_component('smart_plugins_list_item', item, {
@@ -152,18 +280,21 @@ export async function post_process(env, container, params = {}) {
         app,
         env,
         sub_exp: item.root_sub_exp,
+        pro_benefit: item === benefit_item ? pro_benefits.get(item.plugin_id) : '',
       });
       if (!current()) return [];
       if (!row) continue;
-      if (item.has_group_ui) {
-        rows.push(row);
-        continue;
+      let element = row;
+      if (!item.has_group_ui) {
+        const group_frag = this.create_doc_fragment('<div class="setting-group smart-plugins-item-group"><div class="setting-items"></div></div>');
+        element = group_frag.firstElementChild;
+        element.querySelector('.setting-items').appendChild(row);
       }
-
-      const group_frag = this.create_doc_fragment('<div class="setting-group smart-plugins-item-group"><div class="setting-items"></div></div>');
-      const group_el = group_frag.firstElementChild;
-      group_el.querySelector('.setting-items').appendChild(row);
-      rows.push(group_el);
+      const text = [item.plugin_id, item.formatted_name, item.installed_version, item.loaded_version, ...item.tags,
+        ...[item.core_plugin, item.pro_plugin || item.pro_companion?.pro_plugin].filter(Boolean)
+          .flatMap(plugin => [plugin.plugin_id, plugin.item_type, plugin.version, get_plugin_description(plugin)])]
+        .join(' ').toLowerCase();
+      rows.push({ item, element, text });
     }
     return rows;
   };
@@ -185,6 +316,7 @@ export async function post_process(env, container, params = {}) {
     if (!current() || !is_current()) return;
     if (plugin_recovery_required(env)) {
       // A failed host scan is not evidence that every plugin was removed.
+      filter_rows?.([]);
       this.empty(official_list_el);
       this.empty(experimental_list_el);
       experimental_section_el.style.display = 'none';
@@ -207,14 +339,25 @@ export async function post_process(env, container, params = {}) {
       const section = item.is_experimental ? experimental_items : official_items;
       section.push(item);
     }
-    const official = await render_plugin_items(official_items, current);
+    // Chat uses separate package IDs. Fold only a locked listing into Core.
+    // Both installations and any entitled install action always keep their own IDs.
+    for (const section of [official_items, experimental_items]) {
+      const chat = section.find(item => item.plugin_id === 'smart-chatgpt' && item.installed_type === 'core');
+      const pro = section.find(item => item.plugin_id === 'smart-chat' && item.has_pro_plugin);
+      if (chat && !chat.has_pro_plugin && pro && !pro.has_core_plugin && !pro.is_installed && !pro.is_entitled) {
+        chat.pro_companion = pro;
+        section.splice(section.indexOf(pro), 1);
+      }
+    }
+    const benefit_item = get_benefit_item([...official_items, ...experimental_items], result, context_id);
+    const official = await render_plugin_items(official_items, current, benefit_item);
     if (!current()) return;
-    const experimental = await render_plugin_items(experimental_items, current);
+    const experimental = await render_plugin_items(experimental_items, current, benefit_item);
     if (!current() || !is_current()) return;
 
     // Discovery can change while descriptions render. Do not mount a control
     // whose installation facts disagree with the row it belongs to.
-    const stale = item => !item.selection_current();
+    const stale = item => !item.selection_current() || (item.pro_companion && !item.pro_companion.selection_current());
     if (official_items.some(stale) || experimental_items.some(stale)) return;
 
     // The modal itself or its content may scroll. Capture at commit so
@@ -224,9 +367,11 @@ export async function post_process(env, container, params = {}) {
     const scroll_top = scroller?.scrollTop;
     this.empty(official_list_el);
     this.empty(experimental_list_el);
-    for (const row of official) official_list_el.appendChild(row);
-    for (const row of experimental) experimental_list_el.appendChild(row);
+    for (const row of official) official_list_el.appendChild(row.element);
+    for (const row of experimental) experimental_list_el.appendChild(row.element);
     experimental_section_el.style.display = experimental_items.length ? '' : 'none';
+    if (benefit_item) context_id = benefit_item.plugin_id;
+    filter_rows?.([...official, ...experimental]);
     if (scroller) scroller.scrollTop = scroll_top;
   };
 
@@ -248,6 +393,7 @@ export async function post_process(env, container, params = {}) {
       ++paint_id;
       last_session = session;
       painted = false;
+      filter_rows?.([]);
       this.empty(official_list_el);
       this.empty(experimental_list_el);
       experimental_section_el.style.display = 'none';
@@ -302,6 +448,7 @@ export async function post_process(env, container, params = {}) {
       console.error('[smart-plugins:list] Failed to refresh Store:', err);
       ++paint_id;
       painted = false;
+      filter_rows?.([]);
       this.empty(official_list_el);
       this.empty(experimental_list_el);
       experimental_section_el.style.display = 'none';
@@ -844,7 +991,7 @@ export class PluginListItem {
       case 'enable': return await this.set_enabled(item_type, true);
       case 'disable': return await this.set_enabled(item_type, false);
       case 'restart_obsidian': return this.restart_obsidian();
-      case 'open_settings': return this.open_settings();
+      case 'open_settings': return this.open_settings(params);
       case 'learn_more': return this.open_track_plugin_url(item_type, params);
       case 'open_details': return this.open_track_details_url(item_type);
     }
@@ -968,9 +1115,11 @@ export class PluginListItem {
     window.location.reload();
   }
 
-  open_settings() {
-    this.app.setting.open();
-    this.app.setting.openTabById(this.plugin_id);
+  async open_settings(params = {}) {
+    const settings = this.app.setting;
+    if (settings.containerEl?.isConnected || params.context_id) params.close_store?.();
+    await settings.open();
+    await settings.openTabById(this.plugin_id);
   }
 
   open_track_details_url(item_type) {

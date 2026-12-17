@@ -4,90 +4,72 @@ import {
   ToggleComponent,
   setIcon,
 } from 'obsidian';
+import { normalize_release_version } from '../../utils/smart_plugins_state.js';
 import { escape_html } from 'smart-utils/escape_html.js';
 
 /**
  * @param {import('./list').PluginListItem} item
  */
 export function build_html(item, params = {}, state = item.computed_state) {
-  if (item.has_group_ui) {
-    return build_group_html(item, state);
-  }
-
-  const row_state = state.row;
-  return build_row_html(item, {
-    item_type: item.display_item_type,
-    name: item.formatted_name,
-    icon_name: item.get_track_icon_name(item.display_item_type),
-    meta_text: item.get_track_meta_text(item.display_item_type),
-    subscription_status_text: item.subscription_status_text,
-    control_state: row_state?.control_state || 'can_install',
-  });
-}
-
-function build_group_html(item, state) {
-  const { core: core_state, pro: pro_state } = state.track_states;
-
-  return `<div class="setting-group smart-plugins-item-group smart-plugins-item-group-combined" data-group-size="2">
-    <div class="setting-items">
-      ${build_row_html(item, {
-        item_type: 'core',
-        track_item_type: 'core',
-        name: item.get_track_name('core'),
-        icon_name: item.get_track_icon_name('core'),
-        meta_text: item.get_track_meta_text('core'),
-        subscription_status_text: '',
-        control_state: core_state?.control_state || 'cant_install',
-      })}
-      ${build_row_html(item, {
-        item_type: 'pro',
-        track_item_type: 'pro',
-        name: item.get_track_name('pro'),
-        icon_name: item.get_track_icon_name('pro'),
-        meta_text: item.get_track_meta_text('pro'),
-        subscription_status_text: item.get_track_subscription_status_text('pro'),
-        control_state: pro_state?.control_state || 'cant_install',
-      })}
-    </div>
-  </div>`;
-}
-
-function build_row_html(item, row = {}) {
+  const { row, track_states } = state;
   const { item_type, control_state } = row;
-  const icon_html = row.icon_name
-    ? `<span class="smart-plugins-item-icon" data-icon-name="${escape_html(row.icon_name)}" aria-hidden="true"></span>`
-    : ''
-  ;
-  const meta_html = row.meta_text
-    ? `<div class="smart-plugins-item-meta">${escape_html(row.meta_text)}</div>`
-    : ''
-  ;
-  const subscription_state_html = row.subscription_status_text
-    ? `<div class="smart-plugins-item-subscription-state">${escape_html(row.subscription_status_text)}</div>`
-    : ''
-  ;
-  const track_item_type_attr = row.track_item_type
-    ? ` data-track-item-type="${row.track_item_type}"`
-    : ''
-  ;
-  const title_class = item_type === 'core' ? 'smart-badge core-badge' : '';
-  const pro_badge_label = escape_html(`Learn about ${row.name || item.formatted_name || 'this plugin'} Pro`);
-  const pro_badge_html = item_type === 'pro'
-    ? `<button type="button" class="smart-plugin-track-badge smart-plugin-pro-badge" data-smart-plugins-pro-badge data-source="${escape_html(get_pro_badge_source(item))}" aria-label="${pro_badge_label}" title="${pro_badge_label}">Pro</button>`
-    : ''
-  ;
-
-  return `<div class="setting-item pro-plugins-list-item" data-item-type="${item_type}" data-item-state="${control_state}" data-row-control-state="${control_state}"${track_item_type_attr}>
+  const name = item.get_track_name(item_type);
+  const title_label = escape_html(name + (item_type === 'pro' ? ' Pro' : ' Core') + ' details');
+  const icon_name = item.get_track_icon_name(item_type) || item.get_track_icon_name('core');
+  const pro = item.pro_companion || item;
+  const pro_state = item.pro_companion?.computed_state.row || track_states.pro;
+  const editions = [
+    build_edition_html(item, track_states.core),
+    build_edition_html(pro, pro_state),
+  ].join('');
+  const subscription = pro.subscription_status_text;
+  const icon = icon_name ? `<span class="smart-plugins-item-icon" data-icon-name="${escape_html(icon_name)}" aria-hidden="true"></span>` : '';
+  const benefit = params.pro_benefit
+    ? `<button type="button" class="smart-plugins-benefit" data-smart-plugins-pro-badge data-source="${escape_html(get_pro_badge_source(pro))}">${escape_html(params.pro_benefit)}<span data-icon-name="arrow-up-right" aria-hidden="true"></span></button>`
+    : '';
+  const html = `<div class="setting-item pro-plugins-list-item" data-item-type="${item_type}" data-item-state="${control_state}" data-row-control-state="${control_state}">
     <div class="setting-item-info">
-      <div class="setting-item-name ${title_class}">
-        ${icon_html}<span class="smart-plugins-item-title">${escape_html(row.name || '')}</span>${pro_badge_html}
+      <div class="setting-item-name">
+        <button type="button" class="smart-plugins-item-title" aria-expanded="false" aria-label="${title_label}">${icon}${escape_html(name)}</button>
+        <span class="smart-plugins-editions">${editions}</span>
       </div>
-      ${meta_html}
       <div class="setting-item-description smart-plugins-item-description markdown-rendered"></div>
-      ${subscription_state_html}
+      ${subscription ? `<div class="smart-plugins-item-subscription-state">${escape_html(subscription)}</div>` : ''}
+      ${benefit}
     </div>
     <div class="setting-item-control"></div>
+    <div class="smart-plugins-details" hidden></div>
   </div>`;
+  if (!item.has_group_ui) return html;
+  return `<div class="setting-group smart-plugins-item-group smart-plugins-item-group-combined">
+    <div class="setting-items">${html}</div>
+  </div>`;
+}
+
+function build_edition_html(item, track) {
+  if (!track) return '';
+  const { item_type, is_installed_here, control_state, plugin } = track;
+  const is_pro = item_type === 'pro';
+  const included = control_state === 'included_in_pro';
+  const locked = is_pro && !is_installed_here && !item.is_entitled;
+  // A standalone Core release is not evidence of the build bundled with Pro.
+  const version = normalize_release_version(is_installed_here ? item.installed_version : included ? '' : plugin?.version);
+  const label = is_pro ? 'Pro' : 'Core';
+  const version_text = version && version !== 'unknown' ? 'v' + version : '';
+  const badge = `<span class="smart-plugin-track-badge smart-plugin-${item_type}-badge">${label}</span>`;
+  const meta = version_text ? `<span class="smart-plugins-item-meta">${escape_html(version_text)}</span>` : '';
+  if (locked) {
+    const hint = escape_html([item.get_track_name(item_type), 'Pro', version_text, 'is locked. View Pro features.'].filter(Boolean).join(' '));
+    return `<button type="button" class="smart-plugins-edition smart-plugins-locked" data-smart-plugins-pro-badge data-source="${escape_html(get_pro_badge_source(item))}" aria-label="${hint}" title="${hint}">${badge}${meta}<span data-icon-name="lock" aria-hidden="true"></span></button>`;
+  }
+  const marker = is_installed_here
+    ? '<span class="smart-plugins-installed"><span data-icon-name="check" aria-hidden="true"></span>Installed</span>'
+    : included ? '<span class="smart-plugins-included">Included</span>' : '';
+  const running = is_installed_here && normalize_release_version(item.loaded_version);
+  const pending = running && running !== 'unknown' && running !== version
+    ? `<span class="smart-plugins-running">Running v${escape_html(running)}</span>` : '';
+  const hint = included ? 'Included with Pro' : item.get_track_meta_text(item_type);
+  return `<span class="smart-plugins-edition" title="${escape_html(hint)}">${badge}${meta}${marker}${pending}</span>`;
 }
 
 function get_pro_badge_source(item) {
@@ -110,47 +92,38 @@ export async function render(item, params = {}) {
  * @param {import('./list').PluginListItem} item
  */
 export async function post_process(item, container, params = {}, state = item.computed_state) {
-  const rows = item.has_group_ui
-    ? Array.from(container.querySelectorAll('.pro-plugins-list-item[data-track-item-type]'))
-    : [container]
-  ;
+  const row = item.has_group_ui ? container.querySelector('.pro-plugins-list-item') : container;
+  const { item_type } = state.row;
+  for (const icon of row.querySelectorAll('[data-icon-name]')) {
+    setIcon(icon, icon.getAttribute('data-icon-name'));
+  }
+  const description = row.querySelector('.smart-plugins-item-description');
+  await render_description.call(this, item, description, item.get_track_description(item_type), params);
 
-  for (const row of rows) {
-    const track_item_type = row.getAttribute('data-track-item-type') || '';
-    const item_type = track_item_type || row.getAttribute('data-item-type') || item.display_item_type;
-    const icon_el = row.querySelector('.smart-plugins-item-icon');
-    const icon_name = icon_el?.getAttribute('data-icon-name') || '';
-    if (icon_el && icon_name) {
-      setIcon(icon_el, icon_name);
+  const title = row.querySelector('.smart-plugins-item-title');
+  const details = row.querySelector('.smart-plugins-details');
+  title.addEventListener('click', async () => {
+    details.hidden = !details.hidden;
+    title.setAttribute('aria-expanded', String(!details.hidden));
+    if (details.hidden || details.hasChildNodes()) return;
+    const other_type = item_type === 'core' ? 'pro' : 'core';
+    const other = item.pro_companion || item;
+    for (const [entry, type] of [[item, item_type], [other, other_type]]) {
+      if (!entry.get_track_plugin(type)) continue;
+      const label = type === 'pro' ? 'Pro' : 'Core';
+      const meta = type === 'core' && state.track_states.core?.control_state === 'included_in_pro'
+        ? 'Included with Pro' : entry.get_track_meta_text(type);
+      details.createDiv({ cls: 'smart-plugins-detail-meta', text: [label, meta].filter(Boolean).join(' · ') });
+      if (type !== item_type) {
+        await render_description.call(this, entry, details.createDiv({ cls: 'markdown-rendered' }),
+          entry.get_track_description(type), params);
+      }
     }
+  });
 
-    const description_container = row.querySelector('.setting-item-description');
-    await render_description.call(this, item, description_container, get_row_description(item, track_item_type), params);
-
-    const control_container = row.querySelector('.setting-item-control');
-    if (!control_container) continue;
-
-    const row_state = track_item_type ? state.track_states[item_type] : state.row;
-    const controls = render_controls.call(this, item, {
-      ...params,
-      item_type,
-      track_item_type,
-    }, row_state);
-
-    this.empty(control_container);
-    if (controls) control_container.appendChild(controls);
-  }
-
+  const controls = row.querySelector('.setting-item-control');
+  controls.appendChild(render_controls.call(this, item, { ...params, item_type }, state));
   return container;
-}
-
-function get_row_description(item, track_item_type = '') {
-  const safe_track_item_type = String(track_item_type || '').trim();
-  if (safe_track_item_type) {
-    return item.get_track_description(safe_track_item_type);
-  }
-
-  return item.formatted_description;
 }
 
 async function render_description(item, container, markdown = '', params = {}) {
@@ -189,9 +162,32 @@ function build_controls_html(item, item_type, control_specs, link_items) {
   return `<div class="smart-plugins-list-item-controls">${control_specs.map(build_control_html).join('')}${menu_button_html}</div>`;
 }
 
-function render_controls(item, params, row_state) {
-  const link_items = item.get_track_link_items(params.item_type);
-  const html = build_controls_html(item, params.item_type, row_state?.control_specs || [], link_items);
+function render_controls(item, params, state) {
+  const { row: row_state, track_states } = state;
+  const { item_type } = params;
+  const link_items = item.get_track_link_items(item_type);
+  const other_type = item_type === 'core' ? 'pro' : 'core';
+  const other = item.pro_companion || item;
+  if (other.get_track_plugin(other_type)) {
+    for (const link of other.get_track_link_items(other_type)) {
+      if (link_items.some(entry => entry.url === link.url)) continue;
+      const label = other_type === 'pro' ? 'Pro' : 'Core';
+      link_items.push({ ...link, title: label + ' · ' + link.title, item: other, item_type: other_type });
+    }
+  }
+  const locked = item_type === 'pro' && !row_state.is_installed_here && !item.is_entitled;
+  const specs = locked ? [] : [...row_state.control_specs];
+  if (row_state.control_state === 'update_available' && item.is_loaded && !item.is_deferred) {
+    specs.splice(-1, 0, { type: 'button', action: 'open_settings' });
+  }
+  // Only a shared-ID Pro offer can replace Core. Never reuse Core's toggle.
+  if (item_type === 'core' && item.is_entitled && track_states.pro?.control_state === 'core_installed') {
+    const pro_specs = track_states.pro.control_specs;
+    const replace = pro_specs.find(spec => spec.action === 'install');
+    if (replace) specs.unshift(replace);
+    else specs.unshift(...pro_specs);
+  }
+  const html = build_controls_html(item, item_type, specs, link_items);
   const frag = this.create_doc_fragment(html);
   const container = frag.firstElementChild;
   post_process_controls.call(this, item, container, params, link_items, row_state?.control_state);
@@ -211,7 +207,8 @@ function post_process_controls(item, container, params, link_items, control_stat
             .setTitle(link_item.title)
             .setIcon(link_item.icon)
             .onClick(() => {
-              item.open_track_link_url(item_type, link_item.url, params);
+              const entry = link_item.item || item;
+              entry.open_track_link_url(link_item.item_type || item_type, link_item.url, params);
             })
           ;
         });
@@ -234,8 +231,11 @@ function post_process_controls(item, container, params, link_items, control_stat
       .setValue(toggle_value)
       .setDisabled(toggle_disabled)
     ;
-    toggle.toggleEl?.setAttribute?.('aria-label', toggle_label);
-    toggle.setTooltip?.(toggle_label);
+    const name = item.get_track_name(toggle_item_type);
+    const accessible_name = name + (toggle_item_type === 'pro' ? ' Pro' : ' Core');
+    const input = toggle.toggleEl?.querySelector?.('input') || toggle.toggleEl;
+    input?.setAttribute?.('aria-label', accessible_name);
+    toggle.setTooltip?.(accessible_name);
     toggle.onChange(async (next_value) => {
       if (!next_value && action === 'install') return;
       const label = toggle_control.querySelector('.smart-plugins-toggle-label');
@@ -264,12 +264,21 @@ function post_process_controls(item, container, params, link_items, control_stat
 
   const buttons = container.querySelectorAll('button[data-action]');
   for (const button of buttons) {
+    if (button.getAttribute('data-action') === 'open_settings') {
+      const label = item.get_track_name(item_type) + (item_type === 'pro' ? ' Pro' : ' Core') + ' settings';
+      button.setAttribute('aria-label', label);
+      button.setAttribute('title', label);
+      setIcon(button, 'settings');
+    }
     button.addEventListener('click', async () => {
       const action = button.getAttribute('data-action');
       if (!action) return;
 
-      const busy_text = item.get_busy_text_for_track(item_type, action, control_state);
-      const run = () => item.handle_track_action(item_type, action, params);
+      const change = action === 'install' && item.app.plugins._smart_plugin_change;
+      if (change) return run_busy_action(button, () => change, 'Another change is in progress...');
+      const track = button.getAttribute('data-item-type') || item_type;
+      const busy_text = item.get_busy_text_for_track(track, action, track === item_type ? control_state : null);
+      const run = () => item.handle_track_action(track, action, params);
       if (busy_text) await run_busy_action(button, run, busy_text);
       else await run();
     });
@@ -279,9 +288,15 @@ function post_process_controls(item, container, params, link_items, control_stat
 function build_control_html(control_spec) {
   const text = escape_html(control_spec.text || '');
   if (control_spec.type === 'status') {
-    return `<span class="core-installed-text">${text}</span>`;
+    return `<span class="core-installed-text">${text === 'Installed' ? 'Disabled' : text}</span>`;
   }
 
+  if (control_spec.action === 'open_settings') {
+    return '<button type="button" class="clickable-icon smart-plugins-settings" data-action="open_settings"></button>';
+  }
+  if (control_spec.type === 'toggle' && control_spec.action === 'install') {
+    return `<button type="button" data-item-type="${control_spec.item_type}" data-action="install"${control_spec.disabled ? ' disabled' : ''}>${text}</button>`;
+  }
   if (control_spec.type === 'toggle') {
     return `<div class="smart-plugins-toggle-control" data-control-type="toggle" data-action="${control_spec.action || 'enable'}" data-item-type="${control_spec.item_type || ''}" data-value="${control_spec.value === true}" data-disabled="${control_spec.disabled === true}" data-label="${text || 'Enable plugin'}">
       <span class="smart-plugins-toggle-label">${text}</span>
