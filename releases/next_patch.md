@@ -70,3 +70,6 @@ Refactor smart plugins management and enhance catalog functionality
 - Enhanced smart_plugins_state.js with new functions for resolving installed plugin types and verifying plugin files.
 - Updated tests to reflect changes in plugin enable/disable behavior and added tests for new functionality.
 - Improved OAuth token management in sc_oauth.js to ensure proper handling of refresh tokens during login.
+
+
+Bump module versions to 1.0.5 for consistency across components and actions
