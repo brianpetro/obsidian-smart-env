@@ -73,3 +73,9 @@ Refactor smart plugins management and enhance catalog functionality
 
 
 Bump module versions to 1.0.5 for consistency across components and actions
+
+
+- Improved right-click menu support across Smart Plugins.
+- Prevented duplicate menu actions when multiple Smart Plugins are enabled.
+- Improved menu reliability when enabling, disabling, or updating Smart Plugins.
+- Faster menus when working with large vaults.
