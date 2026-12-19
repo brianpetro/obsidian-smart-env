@@ -86,3 +86,6 @@ Bump module versions to 1.0.5 for consistency across components and actions
 - Find and manage plugins faster with search, filters, and a new Compact view.
 - Open plugin settings directly from the gear icon.
 - Discover relevant Pro features while browsing, even when signed out.
+
+
+Remove legacy smart plugins migration logic and associated function
