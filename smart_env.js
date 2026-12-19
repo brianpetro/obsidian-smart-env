@@ -22,7 +22,6 @@ import { is_current_plugin_env } from './src/utils/smart_plugins_state.js';
 import { SmartSecrets } from './src/smart_secrets.js';
 import { ObsidianSecretsAdapter } from './src/adapters/smart-secrets/obsidian.js';
 import { register_completion_variable_adapter_replacements } from './utils/register_completion_variable_adapter_replacements.js';
-import { remove_smart_plugins_plugin } from './migrations/remove_smart_plugins_plugin.js';
 import { register_first_of_event_notifications } from './src/utils/onboarding_events.js';
 import { render as render_status_bar_component } from './src/components/status_bar.js';
 import { EnvStatusView } from './src/views/env_status_view.js';
@@ -176,7 +175,6 @@ export class SmartEnv extends BaseSmartEnv {
 
 
   async before_load() {
-    this.run_migrations();
     this.register_notification_dispatchers();
     this.register_env_item_views();
     this.register_env_settings_tab();
@@ -668,18 +666,6 @@ export class SmartEnv extends BaseSmartEnv {
     if (typeof BrowseSmartPluginsClass !== 'function') return;
     const modal = new BrowseSmartPluginsClass(this.obsidian_app, this, event_source);
     modal.open();
-  }
-
-  run_migrations() {
-    remove_smart_plugins_plugin({ app: this.plugin.app, plugin_ids: ['smart-plugins'] });
-    remove_smart_plugins_plugin({ app: this.plugin.app, plugin_ids: ['smart-editor'] });
-    remove_smart_plugins_plugin({ app: this.plugin.app, plugin_ids: ['smart-sources'] });
-    remove_smart_plugins_plugin({ app: this.plugin.app, plugin_ids: ['smart-claude'] });
-    remove_smart_plugins_plugin({ app: this.plugin.app, plugin_ids: ['smart-gemini'] });
-    remove_smart_plugins_plugin({ app: this.plugin.app, plugin_ids: ['smart-deepseek'] });
-    remove_smart_plugins_plugin({ app: this.plugin.app, plugin_ids: ['smart-perplexity'] });
-    remove_smart_plugins_plugin({ app: this.plugin.app, plugin_ids: ['smart-grok'] });
-    remove_smart_plugins_plugin({ app: this.plugin.app, plugin_ids: ['smart-aistudio'] });
   }
 
   // Detect Existing Smart Environment Settings Tab
