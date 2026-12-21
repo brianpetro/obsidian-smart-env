@@ -89,3 +89,6 @@ Bump module versions to 1.0.5 for consistency across components and actions
 
 
 Remove legacy smart plugins migration logic and associated function
+
+
+Moved multi-env handling from jsbrains to obsidian-smart-env
