@@ -17,11 +17,16 @@ export function render_pre_env_load(scope) {
       load_btn.addEventListener('click', async () => {
         load_btn.disabled = true;
         load_btn.textContent = 'Loading Smart Environment…';
-        if (Platform.isMobile && typeof env.start_mobile_env_load === 'function') {
-          await env.start_mobile_env_load({ source: 'settings_tab' });
-          return;
+        try {
+          if (Platform.isMobile && typeof env.start_mobile_env_load === 'function') {
+            await env.start_mobile_env_load({ source: 'settings_tab' });
+          } else {
+            await env.load(true);
+          }
+        } catch (error) {
+          load_btn.textContent = 'Smart Environment failed to load.';
+          console.error('Error loading SmartEnv:', error);
         }
-        await env.load(true);
       });
     }
   }

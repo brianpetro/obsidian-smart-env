@@ -384,3 +384,183 @@ test('a synchronous action failure is reported without changing command availabi
   t.is(errors.length, 1);
   t.regex(errors[0][0], /Command action failed: failing_command/);
 });
+
+for (const replace_env of [false, true]) {
+  test(`command resolves current runtime metadata after ${replace_env ? 'environment replacement' : 'configuration convergence'}`, (t) => {
+    const hotkeys = [{ modifiers: ['Mod'], key: 'K' }];
+    const fixture = create_plugin({
+      lookup: {
+        action() { t.fail('The previous implementation must not run.'); },
+        commands: {
+          search: {
+            name: 'Search',
+            hotkeys,
+            context: 'editor',
+            register_when() { return true; },
+            when() { return false; },
+          },
+        },
+      },
+    });
+    register_command_actions(fixture.plugin);
+    const [command] = fixture.registered_commands;
+    const current = replace_env ? { config: {} } : fixture.env;
+    fixture.plugin.env = current;
+    const calls = [];
+    current.sources = { env: current };
+    current.config.actions = {
+      lookup: {
+        action(params) { calls.push({ scope: this, params }); },
+        action_scope: { type: 'collection', collection_key: 'sources' },
+        commands: {
+          search: {
+            context: 'editor',
+            register_when() { return true; },
+            params({ editor }) { return { query: editor.getSelection() }; },
+            get_scope({ env }) { return env.sources; },
+            when({ params }) { return Boolean(params.query); },
+          },
+        },
+      },
+    };
+    let selection = '';
+    const editor = { getSelection: () => selection };
+    t.false(command.editorCheckCallback(true, editor, {}));
+    selection = 'selected text';
+    t.true(command.editorCheckCallback(true, editor, {}));
+    t.is(calls.length, 0);
+    t.true(command.editorCheckCallback(false, editor, {}));
+    t.is(calls.length, 1);
+    t.is(calls[0].scope, current.sources);
+    t.deepEqual(calls[0].params, { query: selection, event_source: 'command:smart-context:search' });
+    t.is(command.name, 'Search');
+    t.deepEqual(command.hotkeys, hotkeys);
+    t.is(fixture.registered_commands.length, 1);
+  });
+}
+
+test('a removed command placement or action cannot be invoked through a retained callback', (t) => {
+  const fixture = create_plugin({
+    optional: {
+      action() { t.fail('Removed placement must not run.'); },
+      commands: { open: { register_when() { return true; } } },
+    },
+  });
+  register_command_actions(fixture.plugin);
+  const [command] = fixture.registered_commands;
+  t.true(command.checkCallback(true));
+  delete fixture.env.config.actions.optional.commands.open;
+  t.false(command.checkCallback(true));
+  t.false(command.checkCallback(false));
+  delete fixture.env.config.actions.optional;
+  t.false(command.checkCallback(false));
+});
+
+test('retained commands require an own placement on a loaded plugin with the original callback context', (t) => {
+  let runs = 0;
+  const spec = { register_when() { return true; } };
+  const commands = { constructor: spec };
+  const { plugin, registered_commands } = create_plugin({
+    sample: { action() { runs++; }, commands },
+  });
+  register_command_actions(plugin);
+  const [command] = registered_commands;
+  t.true(command.checkCallback(true));
+
+  plugin._loaded = false;
+  t.false(command.checkCallback(false));
+  plugin._loaded = true;
+  spec.context = 'editor';
+  t.false(command.checkCallback(true));
+  t.false(command.checkCallback(false));
+  delete commands.constructor;
+  t.false(command.checkCallback(false));
+  t.is(runs, 0);
+});
+
+test('invalid replacement hooks cannot become valid by retaining an earlier command', async (t) => {
+  const commands = { open: { register_when() { return true; } } };
+  const { plugin, registered_commands } = create_plugin({
+    sample: { action() { t.fail('Invalid placement ran.'); }, commands },
+  });
+  register_command_actions(plugin);
+  const [command] = registered_commands;
+  for (const change of [{ when: false }, { get_scope: false }, { params: null }]) {
+    commands.open = { register_when() { return true; }, ...change };
+    t.throws(() => register_command_actions(plugin), { instanceOf: TypeError });
+    t.false(command.checkCallback(true));
+  }
+  commands.open = { register_when() { return true; }, async when() { throw new Error('Invalid async hook'); } };
+  t.false(command.checkCallback(true));
+  await flush_promises();
+  t.is(registered_commands.length, 1);
+});
+
+test('a conflicting registration cannot add a partial batch', (t) => {
+  const spec = { register_when() { return true; } };
+  const { plugin, env, registered_commands } = create_plugin({
+    first: { action() {}, commands: { existing: spec } },
+  });
+  register_command_actions(plugin);
+  env.config.actions = {
+    other: { action() {}, commands: { pending: spec, existing: spec } },
+  };
+  t.throws(() => register_command_actions(plugin), { message: /existing/ });
+  t.is(registered_commands.length, 1);
+  t.false(plugin._registered_command_actions.has('pending'));
+  t.is(plugin._registered_command_actions.get('existing'), 'first');
+});
+
+test('a failed native add leaves its id available for retry without duplicating earlier commands', (t) => {
+  const spec = { register_when() { return true; } };
+  const { plugin, registered_commands } = create_plugin({
+    sample: { action() {}, commands: { first: spec, second: spec } },
+  });
+  const add_command = plugin.addCommand.bind(plugin);
+  plugin.addCommand = (command) => {
+    if (command.id === 'second') throw new Error('Host rejected second command');
+    add_command(command);
+  };
+  t.throws(() => register_command_actions(plugin), { message: /Host rejected/ });
+  t.deepEqual([...plugin._registered_command_actions], [['first', 'sample']]);
+
+  plugin.addCommand = add_command;
+  register_command_actions(plugin);
+  t.deepEqual(registered_commands.map(command => command.id), ['first', 'second']);
+  t.is(plugin._registered_command_actions.get('second'), 'sample');
+});
+
+test('retained commands recheck ownership once per publication and reject a replaced plugin', t => {
+  let registrations = 0;
+  let runs = 0;
+  const { env, plugin, registered_commands } = create_plugin({
+    status: {
+      action() { runs++; },
+      commands: {
+        status: {
+          register_when({ env, plugin }) {
+            registrations++;
+            return env.main === plugin;
+          },
+        },
+      },
+    },
+  });
+  env.main = plugin;
+  env.config_revision = Symbol();
+  register_command_actions(plugin);
+  const [command] = registered_commands;
+  t.true(command.checkCallback(true));
+  t.is(registrations, 1);
+  env.main = {};
+  env.config_revision = Symbol();
+  t.false(command.checkCallback(true));
+  t.false(command.checkCallback(false));
+  t.is(registrations, 2);
+  env.main = plugin;
+  env.config_revision = Symbol();
+  t.true(command.checkCallback(false));
+  plugin.app.plugins = { plugins: { [plugin.manifest.id]: {} } };
+  t.false(command.checkCallback(false));
+  t.is(runs, 1);
+});

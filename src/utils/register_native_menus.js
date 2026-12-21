@@ -24,6 +24,8 @@ export function register_native_menus(env) {
     delete env._native_menus_teardown;
   }
 
+  // The host can roll back partial subscriptions if a native registration fails.
+  env._native_menus_teardown = teardown;
   for (const [event, entries] of menus) {
     if (event === 'link-menu' && (!requireApiVersion?.('1.16.1') || !cache?.getFirstLinkpathDest)) continue;
     // Newer workspace events may not be in the installed Obsidian typings.
@@ -49,7 +51,6 @@ export function register_native_menus(env) {
       }
     });
   }
-  env._native_menus_teardown = teardown;
   return teardown;
 }
 

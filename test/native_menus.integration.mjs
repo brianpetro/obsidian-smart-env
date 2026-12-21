@@ -452,16 +452,16 @@ test('only the loaded global environment subscribes once per declared native men
     BaseSmartEnv: class { async load() { return this; } },
   });
   env.unload_embeddings = () => {};
-  const load = () => SmartEnv.prototype.load.call(env);
-  env.state = 'superceded';
-  await load();
-  env.state = 'loaded';
-  env.global_ref.smart_env = {};
-  await load();
+  const load = candidate => SmartEnv.prototype.load.call(candidate);
+  const retired = Object.create(env);
+  retired.state = 'superceded';
+  await load(retired);
+  await load(Object.create(env));
   assert.deepEqual(listeners, {});
-  env.global_ref.smart_env = env;
-  await load();
-  await load();
+  const pending = load(env);
+  assert.equal(load(env), pending);
+  await pending;
+  assert.equal(load(env), pending);
   assert.deepEqual(Object.keys(listeners).sort(), ['editor-menu', 'file-menu', 'files-menu', 'link-menu']);
   for (const handlers of Object.values(listeners)) assert.equal(handlers.length, 1);
   SmartEnv.prototype.unload.call(env);
@@ -616,11 +616,13 @@ test('updated bundles share one registrar when an older bundle won startup', asy
   const { env, listeners, register_native_menus } = create_fixture({ register: false });
   const globals = {
     pkg: {}, menu_styles: '', register_native_menus,
-    BaseSmartEnv: class { static async wait_for() { return env; } },
+    BaseSmartEnv: class {},
   };
   const load_bundle = () => load_module('obsidian-smart-env/smart_env.js', ['SmartEnv'], { ...globals }).SmartEnv;
   const first = load_bundle();
   const second = load_bundle();
+  first.global_ref = second.global_ref = env.global_ref;
+  env.other = {};
   env.state = 'loading';
   await first.wait_for({ main: 'other' });
   assert.deepEqual(listeners, {});
@@ -640,4 +642,27 @@ test('a broken placement cannot suppress another plugin on the same menu', () =>
   const menu = create_menu();
   emit('file-menu', menu, file, 'search');
   assert.deepEqual(menu.keys(), [context_key, connections_key]);
+});
+
+test('failed menu registration removes partial subscriptions and leaves the host unlocked', async () => {
+  const { env, listeners, register_native_menus } = create_fixture({ register: false });
+  const { SmartEnv } = load_module('obsidian-smart-env/smart_env.js', ['SmartEnv'], {
+    pkg: {}, menu_styles: '', register_native_menus,
+    BaseSmartEnv: class { async load() { return this; } },
+  });
+  const workspace = env.obsidian_app.workspace;
+  const subscribe = workspace.on;
+  const failure = new Error('second event failed');
+  let count = 0;
+  workspace.on = (...args) => {
+    if (++count === 2) throw failure;
+    return subscribe(...args);
+  };
+  const pending = SmartEnv.prototype.load.call(env);
+  await assert.rejects(pending, error => error === failure);
+  assert.equal(env.state, 'load_error');
+  assert.equal(Object.getOwnPropertyDescriptor(env.global_ref, 'smart_env').configurable, true);
+  assert.equal(env._native_menus_teardown, undefined);
+  assert.equal(count, 2);
+  assert.ok(Object.values(listeners).every(handlers => !handlers.length));
 });

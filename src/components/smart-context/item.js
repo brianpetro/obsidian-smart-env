@@ -41,7 +41,7 @@ export async function post_process(ctx, container, opts = {}) {
       ctx.env.smart_components.render_component('smart_context_actions', ctx, opts),
       ctx.env.smart_components.render_component('smart_context_tree', ctx, opts),
     ];
-    if (ctx.env._config.components.smart_context_rules_list) {
+    if (ctx.env.config.components?.smart_context_rules_list) {
       component_renderers.push(ctx.env.smart_components.render_component('smart_context_rules_list', ctx, opts));
     }
     const [actions, tree, rules] = await Promise.all(component_renderers);
