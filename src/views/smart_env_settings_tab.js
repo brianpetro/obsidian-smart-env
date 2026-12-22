@@ -22,7 +22,7 @@ export class SmartEnvSettingTab extends PluginSettingTab {
     return this.env?.smart_view;
   }
   display() {
-    this.render();
+    this.render().catch(error => console.error('Error rendering Smart Environment settings:', error));
   }
   async render_component(name, scope, params = {}) {
     return await this.env.smart_components.render_component(name, scope, params);

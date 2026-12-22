@@ -21,6 +21,21 @@ export class SmartPlugin extends Plugin {
   SmartEnv = SmartEnv;
   /** @type {TEnv} Set by `SmartEnv.create_env_getter`. */
   env;
+
+  // A deferred or replaced instance can share the active plugin's manifest ID.
+  get is_registered() {
+    return Object.values(this.env?.smart_env_configs ?? {}).some(record => record?.main === this);
+  }
+
+  initialize_on_layout_ready() {
+    this.app.workspace.onLayoutReady(() => {
+      if (!this.is_registered) return;
+      this.initialize().catch(error => {
+        if (this.is_registered) console.error(`Failed to initialize ${this.manifest.id}:`, error);
+      });
+    });
+  }
+
   /**
    * override in subclass to provide commands.
    * use property key to override commands in further subclasses.

@@ -262,7 +262,7 @@ export class SmartItemView extends ItemView {
   getDisplayText() { return this.constructor.display_text; }
   getIcon() { return this.constructor.icon_name; }
   async onOpen() {
-    this.app.workspace.onLayoutReady(this.initialize.bind(this));
+    this.app.workspace.onLayoutReady(() => Promise.resolve(this.initialize()).catch(console.error));
   }
   async initialize() {
     await this.render_mobile_status_bar();

@@ -254,8 +254,8 @@ function bind_action_button(btn, env, action_key, params = {}) {
     btn.classList.add('smart-env-status-view__btn--primary');
   }
 
-  btn.addEventListener('click', async () => {
-    await run_action_key(env, action_key, params);
+  btn.addEventListener('click', () => {
+    run_action_key(env, action_key, params).catch(error => console.error('Status action failed:', action_key, error));
   });
 }
 

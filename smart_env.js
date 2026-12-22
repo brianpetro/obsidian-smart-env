@@ -189,6 +189,7 @@ export class SmartEnv extends BaseSmartEnv {
     const { plugin, global_ref } = this;
     if (global_ref.smart_env !== this || !plugin) return;
     this.register_notification_dispatchers();
+    this.register_env_item_views();
     this.register_env_settings_tab();
     // Keep environment commands available while loading is deferred or in progress.
     plugin.register_command_actions?.();
@@ -371,38 +372,40 @@ export class SmartEnv extends BaseSmartEnv {
   }
 
   /**
-   * Register environment-owned item views once per environment instance.
-   * A superseding SmartEnv replaces the view class without duplicating its event listener.
+   * Register the native view before layout. Bind its open event once the owner is known.
+   * @param {{register_event?: boolean}} [opts] Let a new owner bind the event at layout.
    * @returns {void}
    */
-  register_env_item_views() {
+  register_env_item_views({ register_event = false } = {}) {
     const plugin = this.main;
     if (!plugin?.registerView) return;
 
-    if (!(this._registered_env_item_views instanceof Set)) {
-      this._registered_env_item_views = new Set();
-    }
+    const view_registered = plugin.app.viewRegistry?.viewByType?.[EnvStatusView.view_type];
+    if (view_registered && this._env_status_owners?.has(plugin)) return;
 
-    const plugin_key = plugin.manifest?.id || 'unknown-plugin';
-    const view_classes = [EnvStatusView];
+    try {
+      const { event_name, open_method_name } = EnvStatusView.register_item_view(plugin, {
+        skip_command_registration: true,
+        skip_event_registration: !register_event,
+      });
 
-    view_classes.forEach((ViewClass) => {
-      const registration_key = `${plugin_key}:${ViewClass.view_type}`;
-      const helpers_registered = this._registered_env_item_views.has(registration_key);
-      const view_registered = Boolean(plugin.app.viewRegistry?.viewByType?.[ViewClass.view_type]);
-      if (helpers_registered && view_registered) return;
-
-      try {
-        const skip_helpers = helpers_registered || view_registered;
-        ViewClass.register_item_view(plugin, {
-          skip_command_registration: true,
-          skip_event_registration: skip_helpers,
+      // An existing view already has a queued open handler, even across Core to Pro replacement.
+      if (!view_registered && !this._env_status_owners && !register_event) {
+        const { global_ref } = this;
+        plugin.app.workspace.onLayoutReady(() => {
+          const env = global_ref.smart_env;
+          if (!env?.main || env._status_view_subscription) return;
+          if (!env.main[open_method_name]) return env.register_env_item_views({ register_event: true });
+          env._status_view_subscription = env.events.on(event_name, params => {
+            if (env.main) env.open_env_status_view(params);
+          });
         });
-        this._registered_env_item_views.add(registration_key);
-      } catch (error) {
-        console.error(`Failed to register item view "${ViewClass.view_type}"`, error);
       }
-    });
+      this._env_status_owners ??= new WeakSet();
+      this._env_status_owners.add(plugin);
+    } catch (error) {
+      console.error(`Failed to register item view "${EnvStatusView.view_type}"`, error);
+    }
   }
 
   /**
@@ -825,7 +828,13 @@ async function wait_for_host(Env, main) {
       throw new Error('SmartEnv failed to load.');
     }
     await new Promise(resolve => setTimeout(resolve, main ? 1000 : 100));
-    env = Env.global_env;
+    const next_env = Env.global_env;
+    if (env && env !== next_env) {
+      delete env._loaded_wait;
+      // Final unload abandons passive callers without resuming setup or reporting a load error.
+      if (!next_env) return new Promise(() => {});
+    }
+    env = next_env;
   }
   if (env.state === 'loaded' && env.on_layout_ready && env._load_promise) return env._load_promise;
   // A legacy winner may lack the native menu registrar.
