@@ -92,3 +92,9 @@ Remove legacy smart plugins migration logic and associated function
 
 
 Moved multi-env handling from jsbrains to obsidian-smart-env
+
+
+- Improved Smart Environment Status view registration during startup and Core-to-Pro upgrades.
+- Prevented deferred, replaced, or unloaded plugins from starting initialization when the workspace becomes ready.
+- Reduced unnecessary background polling after plugin unload.
+- Improved error handling during plugin initialization, view loading, settings rendering, and status actions.
