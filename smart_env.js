@@ -284,22 +284,23 @@ export class SmartEnv extends BaseSmartEnv {
   
     if (this.state !== 'init') return;
     // Plugins that register their controls after loading still need desktop startup.
-    if (this.defer_loading) {
-      // Registration never awaits settings or data. A failed queue remains in init for load().
-      this.init().catch(error => console.error('Error preparing SmartEnv:', error));
-      if (!Platform.isMobile) return;
-    } else if (!Platform.isMobile) {
+    if (!Platform.isMobile && !this.defer_loading) {
       return this.load().catch(error => console.error('Error loading SmartEnv:', error));
     }
 
-    const frag = this.smart_view.create_doc_fragment(
-      '<div><p>Smart Environment loading deferred on mobile.</p><button>Load Smart Environment</button></div>',
-    );
-    frag.querySelector('button').addEventListener('click', () => {
-      global_ref.smart_env?.start_mobile_env_load({ source: 'mobile_deferred_notice' })
-        .catch(error => console.error('Error loading SmartEnv:', error));
-    });
-    new Notice(frag, 0);
+    // Registration never awaits settings or data. A failed queue remains in init for load().
+    this.init().then(() => {
+      // Wait for EventLogs to restore saved mutes before announcing deferred loading.
+      if (!Platform.isMobile || this.state !== 'init' || global_ref.smart_env !== this) return;
+      this.events.emit('smart_env:mobile_load_deferred', {
+        level: 'info',
+        message: 'Smart Environment loading deferred on mobile.',
+        btn_text: 'Load Smart Environment',
+        btn_callback: 'smart_env:load_mobile_requested',
+        btn_event_key: 'smart_env:load_mobile_requested',
+        timeout_ms: 0,
+      });
+    }).catch(error => console.error('Error preparing SmartEnv:', error));
   }
 
   async after_load() {
