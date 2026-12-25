@@ -229,6 +229,18 @@ export function add_smart_connect_pro_icon() {
   addIcon("smart-connect-pro", smart_connect_pro_svg);
 }
 
+// Fit the mirrored Offset 16 px profile to Obsidian's 0-100 icon space.
+const smart_plugins_svg = `
+  <g fill="currentColor" stroke="none" transform="translate(95.3125 3.125) scale(-0.9765625 0.9765625)">
+    <path d="M18.75 0 H22 C24.209139 0 26 1.790861 26 4 V35 C26 43 34.25 51 42 51 H54 C56.209139 51 58 52.790861 58 55 V90 C58 93.313708 55.313708 96 52 96 H31.75 C9.25 96 0 82.75 0 65.75 V29.75 C0 20 3.25 0 18.75 0 Z"/>
+    <path d="M50 0 H65.25 C87.25 0 96 14 96 31.25 V81.75 C96 89.75 90 96 81.5 96 H76 C73.790861 96 72 94.209139 72 92 V53 C72 46.5 65 37 56 37 H44 C41.790861 37 40 35.209139 40 33 V10 C40 4.477153 44.477153 0 50 0 Z"/>
+  </g>
+`;
+
+export function add_smart_plugins_icon() {
+  addIcon("smart-plugins", smart_plugins_svg);
+}
+
 /**
  * Convenience: register all "sc-*" icons in this module.
  */
@@ -242,4 +254,5 @@ export function add_smart_icons() {
   add_smart_named_contexts_icon();
   add_smart_graph_icon();
   add_smart_connect_pro_icon();
+  add_smart_plugins_icon();
 }

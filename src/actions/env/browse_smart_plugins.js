@@ -16,7 +16,7 @@ export function env_browse_smart_plugins(params = {}) {
 export const commands = {
   'browse-smart-plugins': {
     name: 'Browse Smart Plugins',
-    icon: 'package', // TODO: replace with new Smart Plugins icon
+    icon: 'smart-plugins',
 
     register_when({ plugin, env }) {
       return plugin === env.main;
@@ -27,7 +27,7 @@ export const commands = {
 export const menus = {
   'env:status_bar_menu': {
     title: 'Browse Smart Plugins',
-    icon: 'package',
+    icon: 'smart-plugins',
     order: 60,
   },
 };
