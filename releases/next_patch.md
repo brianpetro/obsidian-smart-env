@@ -109,3 +109,6 @@ Add icons to commands for browsing smart plugins, opening status view, and relea
 
 
 Refactor command normalization by removing direct_callback handling; add icon to command registration tests
+
+
+Add smart plugins icon to commands and menus; update icon references
