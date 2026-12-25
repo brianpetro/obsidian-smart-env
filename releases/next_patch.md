@@ -103,3 +103,6 @@ Moved multi-env handling from jsbrains to obsidian-smart-env
 - Faster Obsidian startup by deferring vault data loading until a Smart Plugin needs it.
 - Smart Plugin commands and ribbon icons are available immediately.
 - Restored views now include a Load Smart Environment button and shared loading progress.
+
+
+Add icons to commands for browsing smart plugins, opening status view, and release notes; enhance command validation
