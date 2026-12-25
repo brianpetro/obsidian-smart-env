@@ -98,3 +98,8 @@ Moved multi-env handling from jsbrains to obsidian-smart-env
 - Prevented deferred, replaced, or unloaded plugins from starting initialization when the workspace becomes ready.
 - Reduced unnecessary background polling after plugin unload.
 - Improved error handling during plugin initialization, view loading, settings rendering, and status actions.
+
+
+- Faster Obsidian startup by deferring vault data loading until a Smart Plugin needs it.
+- Smart Plugin commands and ribbon icons are available immediately.
+- Restored views now include a Load Smart Environment button and shared loading progress.
