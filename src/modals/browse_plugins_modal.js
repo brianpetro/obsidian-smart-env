@@ -1,4 +1,4 @@
-import { Modal } from 'obsidian';
+import { Modal, getIcon } from 'obsidian';
 
 export class BrowseSmartPlugins extends Modal {
   constructor(app, env, event_source = '') {
@@ -33,6 +33,12 @@ export class BrowseSmartPlugins extends Modal {
     }
 
     this.titleEl.setText('Smart Plugins');
+    const icon = getIcon('smart-plugins');
+    if (icon) {
+      icon.classList.add('smart-plugins-title-icon');
+      icon.setAttribute('aria-hidden', 'true');
+      this.titleEl.prepend(icon);
+    }
     this.contentEl.empty();
 
     this.store_abort?.abort();
