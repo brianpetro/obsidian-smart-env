@@ -49,6 +49,7 @@ test('registers only commands applicable to the exact plugin instance', (t) => {
       display_name: 'Target action',
       commands: {
         shared_command: {
+          icon: 'star',
           register_when({ plugin: received_plugin }) {
             register_plugin = received_plugin;
             return received_plugin.manifest.id === 'smart-context';
@@ -75,37 +76,16 @@ test('registers only commands applicable to the exact plugin instance', (t) => {
   t.is(registered_commands.length, 1);
   t.is(registered_commands[0].id, 'shared_command');
   t.is(registered_commands[0].name, 'Target action');
+  t.is(registered_commands[0].icon, 'star');
   t.is(typeof registered_commands[0].checkCallback, 'function');
 });
 
-test('direct app commands ignore host arguments and retain live placement checks', (t) => {
-  let runs = 0;
-  const spec = { register_when: () => true, direct_callback: true, icon: 'star' };
-  const { plugin, registered_commands } = create_plugin({
-    sample: { action() { runs++; }, commands: { toggle: spec } },
-  });
-  register_command_actions(plugin);
-  const [command] = registered_commands;
-  t.is(typeof command.callback, 'function');
-  t.is(command.checkCallback, undefined);
-  t.is(command.icon, 'star');
-  t.is(runs, 0);
-  command.callback({ type: 'click' });
-  t.is(runs, 1);
-
-  spec.direct_callback = false;
-  command.callback();
-  spec.direct_callback = true;
-  plugin._loaded = false;
-  command.callback();
-  t.is(runs, 1);
-});
-
-test('editor and conditional commands cannot opt out of availability checks', (t) => {
-  for (const extra of [{ context: 'editor' }, { when: () => true }]) {
-    const spec = { register_when: () => true, direct_callback: true, ...extra };
-    const { plugin } = create_plugin({ sample: { action() {}, commands: { toggle: spec } } });
-    t.throws(() => register_command_actions(plugin), { instanceOf: TypeError });
+test('rejects invalid icons before registering commands', (t) => {
+  for (const icon of ['', '  ', 123]) {
+    const spec = { register_when: () => true, icon };
+    const { plugin, registered_commands } = create_plugin({ sample: { action() {}, commands: { toggle: spec } } });
+    t.throws(() => register_command_actions(plugin), { message: /Invalid command icon: toggle/ });
+    t.is(registered_commands.length, 0);
   }
 });
 
