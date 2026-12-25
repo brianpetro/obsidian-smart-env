@@ -17,6 +17,8 @@ export function is_supported_plugin(record) {
 /**
  * Merge compatible plugins in registration order, with the primary plugin first.
  * Ordering the keys locally keeps native ownership independent of merge priority.
+ * The host keeps this snapshot after registration closes. Consumers that need an
+ * active plugin must check its registration when using the selected implementation.
  * @param {Object} records
  * @param {string} [primary_main_key]
  * @returns {Object}

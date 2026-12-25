@@ -1,48 +1,45 @@
-import { Platform } from "obsidian";
-// TODO: this should utilize SmartEnv wait_for static method (2026-03-30)
-export async function wait_for_env_to_load(scope, opts = {}) {
-  const { wait_for_states = ['loaded'] } = opts;
+import { render as render_env_status } from '../src/components/env_status.js';
+
+/** Present passively until a button or another caller requests loading. */
+export async function wait_for_env_to_load(scope, { wait_for_states = ['loaded'] } = {}) {
+  const { env, plugin } = scope;
+  if (wait_for_states.includes(env?.state)) return;
   const container = scope.container || scope.containerEl;
-  if (!wait_for_states.includes(scope.env?.state)) {
-    let clicked_load_env = false;
-    while (scope.env?.state === 'init' && Platform.isMobile && !clicked_load_env) {
-      if(container){
-        // button to load env
-        container.empty();
-        scope.env.smart_view.safe_inner_html(container, '<button>Load Smart Environment</button>');
-        container.querySelector('button').addEventListener('click', async () => {
-          clicked_load_env = true;
-          try {
-            if (typeof scope.env.start_mobile_env_load === 'function') {
-              await scope.env.start_mobile_env_load({ source: 'wait_for_env_to_load' });
-            } else {
-              await scope.env.load(true);
-            }
-          } catch (error) {
-            console.error('Error loading SmartEnv:', error);
-          }
-        });
-      }else{
-        console.log('Waiting for env to load (mobile)...');
-      }
-      await new Promise(r => setTimeout(r, 2000));
-    }
-    // wait for entities to be initialized
-    while (!wait_for_states.includes(scope.env?.state)) {
-      if (!scope.env) throw new Error('Smart Environment was unloaded.');
-      if (scope.env.state === 'load_error') {
-        if (container) scope.env.smart_view.safe_inner_html(container, 'Smart Environment failed to load.');
-        throw new Error('Smart Environment failed to load.');
-      }
-      if(container){
-        const loading_msg = scope.env?.obsidian_is_syncing ? "Waiting for Obsidian Sync to finish..." : "Loading Obsidian Smart Environment...";
-        container.empty();
-        // set loading message
-        scope.env.smart_view.safe_inner_html(container, loading_msg);
-      }else{
-        console.log('Waiting for env to load...');
-      }
-      await new Promise(r => setTimeout(r, 2000));
-    }
+  const controller = new AbortController();
+  const { signal } = controller;
+  let showing;
+  scope.register(() => controller.abort());
+
+  const current = () => !signal.aborted && (!scope.leaf || scope.leaf.view === scope);
+  const show_progress = async () => {
+    const { env } = scope;
+    if (!current() || showing === env || env?.state !== 'loading') return;
+    showing = env;
+    const status = await render_env_status.call(env.smart_view, env, { signal });
+    if (current() && scope.env === env && env.state === 'loading') container.replaceChildren(status);
+  };
+  const on_loading = () => show_progress().catch(console.error);
+  const stop = env?.events.on('smart_env:loading', on_loading);
+  if (stop) signal.addEventListener('abort', stop, { once: true });
+  if (env?.state === 'init') {
+    container.empty();
+    const button = container.createEl('button', { text: 'Load Smart Environment' });
+    button.onclick = () => {
+      plugin.ensure_loaded().catch(console.error);
+      on_loading();
+    };
+  } else if (env?.state === 'loading') {
+    on_loading();
+  }
+
+  try {
+    // Share the plugin's passive wait, including with a host predating the loading event.
+    await plugin.SmartEnv.wait_for({ loaded: true });
+    return current();
+  } catch (error) {
+    if (current()) container.setText('Smart Environment failed to load.');
+    throw error;
+  } finally {
+    controller.abort();
   }
 }

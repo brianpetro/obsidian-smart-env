@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { SmartEnv as BaseSmartEnv } from 'smart-environment';
 import { camel_case_to_snake_case } from 'smart-utils/camel_case_to_snake_case.js';
-import { compare_versions, normalize_version_value } from 'smart-environment/utils/compare_versions.js';
+import { compare_versions } from 'smart-environment/utils/compare_versions.js';
 import { merge_env_config } from 'smart-environment/utils/merge_env_config.js';
 import { Collection } from 'smart-collections/collection.js';
 import { build_plugin_config, is_supported_plugin, is_supported_smart_env_version } from './plugin_config.js';
@@ -14,8 +14,9 @@ const source = readFileSync(new URL('../../smart_env.js', import.meta.url), 'utf
   .replace(/^export (default )?/gm, '');
 const SmartEnv = runInNewContext(source + '\nSmartEnv', {
   BaseSmartEnv, build_plugin_config, camel_case_to_snake_case, is_supported_plugin,
-  compare_versions, normalize_version_value, merge_env_config, is_supported_smart_env_version,
+  compare_versions, merge_env_config, is_supported_smart_env_version,
   pkg: { version: '3.0.0' }, menu_styles: '', setTimeout: callback => callback(), clearTimeout,
+  Notice: class {}, document: { createDocumentFragment: () => ({ createEl: () => ({ addEventListener() {} }) }) },
   app: { plugins: { enabledPlugins: new Set() } }, default_config: {},
   add_smart_chat_icon() {}, add_smart_connections_icon() {}, add_smart_lookup_icon() {}, add_smart_icons() {},
   register_native_menus(env) { env._native_menus_teardown = () => {}; },
@@ -23,6 +24,11 @@ const SmartEnv = runInNewContext(source + '\nSmartEnv', {
 
 class First {
   app = { workspace: { onLayoutReady: callback => { this.layout = callback; } } };
+  cleanup = [];
+  register(callback) { this.cleanup.push(callback); }
+  unload() {
+    for (const callback of this.cleanup.splice(0).reverse()) callback();
+  }
 }
 class Second extends First {}
 
@@ -91,38 +97,35 @@ test('action-only owners can fail, retry and unload without leaking partial entr
   t.deepEqual(env.config.actions.ping.commands, commands);
   t.is(ping.commands, undefined);
   t.is(initial.actions.ping.action(), 1);
-  env.unload_main(second);
+  second.unload();
   t.is(env.config.actions.ping.action(), 1);
 });
 
-test('the host owns aliases, handles late arrivals and ignores stale unloads', async t => {
+test('only the last registration for a key supplies an alias and stale cleanup is harmless', async t => {
   const Env = create_env();
   const first = new First();
-  const opts = { version: '3.0.0' };
-  Env.add_main(first, opts);
-  const env = Env.global_env = new Env();
-  t.is(first.env, env);
-  t.is(env.first, undefined);
-  await env.ready_to_load_collections();
-  t.is(env.first, first);
   const second = new Second();
-  Env.add_main(second, opts);
-  t.is(env.second, second);
   const replacement = new First();
-  Env.add_main(replacement, opts);
-  const current = env.config;
-  env.unload_main(first);
+  const created = Env.create(first, {});
+  Env.create(second, {});
+  Env.create(replacement, {});
+  first.unload();
+  const env = await created;
+  t.is(env.first, undefined);
+  replacement.register_actions_onload = second.register_actions_onload = true;
+  await env.ready_to_load_collections();
   t.is(env.first, replacement);
-  t.is(env.config, current);
-  env.unload_main(replacement);
+  t.is(env.second, second);
+  const config = env.config;
+  replacement.unload();
   t.is(env.first, undefined);
   t.is(env.main, second);
-  t.not(env.config, current);
+  t.not(env.config, config);
 });
 
-test('compatible Pro wins in both orders while Actions and native ownership keep their own precedence', async t => {
+test('Pro wins across major versions in both orders while Actions and native ownership keep their own precedence', async t => {
   for (const pro_first of [true, false]) {
-    class Core extends create_env() { static version = '3.9.0'; }
+    class Core extends create_env() { static version = '5.0.0'; }
     class Pro extends Core {
       static version = '3.1.0';
       static is_pro = true;
@@ -146,42 +149,30 @@ test('compatible Pro wins in both orders while Actions and native ownership keep
   }
 });
 
-test('a replacement can win while loading, then locks only after its own work succeeds', async t => {
-  class Core extends create_env() {
-    static version = '3.1.0';
-    async run_load() {}
-    async after_load() {}
+
+test('an in-flight load rejects higher-version contributions without changing its configuration', async t => {
+  const Env = create_env();
+  const env = await Env.create(new First(), {});
+  const config = env.config;
+  class Upgrade extends Env {
+    static version = '3.2.0';
+    constructor() { super(); t.fail('locked host was replaced'); }
   }
-  class Upgrade extends Core { static version = '3.2.0'; }
-  class Later extends Core {
-    static version = '3.3.0';
-    constructor() { super(); t.fail('locked runtime was replaced'); }
-  }
-  const first = new First();
-  const old = await Core.create(first, {});
   let release;
   const gate = new Promise(resolve => { release = resolve; });
-  old.run_load = () => gate;
-  old.after_load = () => t.fail('retired instance ran after_load');
-  const pending = old.load();
-  await Promise.resolve();
-  const current = await Upgrade.create(new Second(), {});
+  env.run_load = () => gate;
+  env.after_load = async () => {};
+  const pending = env.load();
+  t.true(Env.is_locked);
+  const other = new Second();
+  t.is(await Upgrade.create(other, {}), env);
+  t.is(other.env, env);
+  t.is(env.config, config);
+  t.deepEqual([...env.mains], ['first']);
   release();
-  await pending;
-  t.is(old.state, 'superceded');
-  t.false(Upgrade.is_locked);
-  t.is(first.env, current);
-  const loading = current.load();
-  t.is(current.load(), loading);
-  t.is(await loading, current);
-  t.true(Upgrade.is_locked);
-  t.false(Object.getOwnPropertyDescriptor(Core.global_ref, 'smart_env').configurable);
-  const config = current.config;
-  const late = new First();
-  t.is(await Later.create(late, {}), current);
-  t.is(late.env, current);
-  t.is(current.main, first);
-  t.is(current.config, config);
+  t.is(await pending, env);
+  t.true(Env.is_locked);
+  t.false(Object.getOwnPropertyDescriptor(Env.global_ref, 'smart_env').configurable);
 });
 
 test('layout skips an abandoned owner and a new registration can start again', async t => {
@@ -189,26 +180,18 @@ test('layout skips an abandoned owner and a new registration can start again', a
   const plugin = new First();
   const env = await Env.create(plugin, {});
   env.load = () => t.fail('abandoned environment loaded');
-  env.unload_main(plugin);
+  plugin.unload();
   await plugin.layout();
   const other = new Second();
   await Env.create(other, {});
   t.is(typeof other.layout, 'function');
 });
 
-test('losing the final plugin during a load cannot lock the next registration out', async t => {
+test('a failed load keeps admission closed and passive waiters observe the same error', async t => {
   const Env = create_env();
-  const plugin = new First();
-  const env = await Env.create(plugin, {});
-  env.run_load = async () => env.unload_main(plugin);
-  await env.load();
-  t.false(Env.is_locked);
-  t.not(await Env.create(new Second(), {}), env);
-});
-
-test('a failed host load is unlocked and passive waiters observe the same error', async t => {
-  const Env = create_env();
-  const env = await Env.create(new First(), {});
+  const first = new First();
+  const created = Env.create(first, {});
+  const env = await created;
   const failure = new Error('startup failed');
   env.run_load = async () => { throw failure; };
   const loading = env.load();
@@ -216,7 +199,24 @@ test('a failed host load is unlocked and passive waiters observe the same error'
   t.is(Env.wait_for({ loaded: true }), waiting);
   const results = await Promise.allSettled([loading, waiting]);
   for (const result of results) t.is(result.reason, failure);
-  t.false(Env.is_locked);
+  t.true(Env.is_locked);
   t.is(env._native_menus_teardown, undefined);
   t.deepEqual(Object.keys(env.plugin_states), []);
+});
+
+
+test('native setup failure after registration reaches readiness and direct demand', async t => {
+  const failure = new Error('native setup failed');
+  class Env extends create_env() {
+    register_notification_dispatchers() {}
+    register_env_settings_tab() { throw failure; }
+  }
+  const first = new First();
+  const env = await Env.create(first, {});
+  const waiting = Env.wait_for();
+  first.layout();
+  const results = await Promise.allSettled([waiting, env.load()]);
+  for (const result of results) t.is(result.reason, failure);
+  t.is(env.state, 'load_error');
+  t.true(Env.is_locked);
 });

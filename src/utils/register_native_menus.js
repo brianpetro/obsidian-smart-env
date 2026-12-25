@@ -24,33 +24,38 @@ export function register_native_menus(env) {
     delete env._native_menus_teardown;
   }
 
-  // The host can roll back partial subscriptions if a native registration fails.
-  env._native_menus_teardown = teardown;
-  for (const [event, entries] of menus) {
-    if (event === 'link-menu' && (!requireApiVersion?.('1.16.1') || !cache?.getFirstLinkpathDest)) continue;
-    // Newer workspace events may not be in the installed Obsidian typings.
-    const events = /** @type {import('obsidian').Events} */ (workspace);
-    refs.set(event, events.on(event, (menu, ...args) => {
-      const native = get_native_context(env, snapshots, menu, event, args);
-      if (native) build_native_menu(env, 'obsidian:' + event, menu, entries, native);
-    }));
-    for (const { plugin } of entries) {
-      if (plugin) owners.add(plugin);
-    }
-  }
-
-  // One owner can unload while the rest of the environment stays active.
-  for (const plugin of owners) {
-    plugin.register(() => {
-      for (const event of refs.keys()) {
-        const entries = menus.get(event);
-        for (const entry of entries) {
-          if (entry.plugin === plugin) entries.delete(entry);
-        }
-        if (!entries.size) remove(event);
+  try {
+    for (const [event, entries] of menus) {
+      if (event === 'link-menu' && (!requireApiVersion?.('1.16.1') || !cache?.getFirstLinkpathDest)) continue;
+      // Newer workspace events may not be in the installed Obsidian typings.
+      const events = /** @type {import('obsidian').Events} */ (workspace);
+      refs.set(event, events.on(event, (menu, ...args) => {
+        if (env.global_ref.smart_env !== env) return;
+        const native = get_native_context(env, snapshots, menu, event, args);
+        if (native) build_native_menu(env, 'obsidian:' + event, menu, entries, native);
+      }));
+      for (const { plugin } of entries) {
+        if (plugin) owners.add(plugin);
       }
-    });
+    }
+
+    // One owner can unload while the rest of the environment stays active.
+    for (const plugin of owners) {
+      plugin.register(() => {
+        for (const event of refs.keys()) {
+          const entries = menus.get(event);
+          for (const entry of entries) {
+            if (entry.plugin === plugin) entries.delete(entry);
+          }
+          if (!entries.size) remove(event);
+        }
+      });
+    }
+  } catch (error) {
+    teardown();
+    throw error;
   }
+  env._native_menus_teardown = teardown;
   return teardown;
 }
 

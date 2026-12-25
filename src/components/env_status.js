@@ -100,7 +100,7 @@ export async function post_process(env, container, params = {}) {
 
   render_state();
 
-  if (!live_updates) return container;
+  if (!live_updates || params.signal?.aborted) return container;
 
   set_polling(should_poll_env_activity(env));
 
@@ -112,7 +112,12 @@ export async function post_process(env, container, params = {}) {
     set_polling(false);
     if (debounce_timeout) clearTimeout(debounce_timeout);
   });
-  this.attach_disposer(container, disposers);
+  // A temporary progress view can finish or close before it reaches the DOM.
+  if (params.signal) {
+    params.signal.addEventListener('abort', () => disposers.forEach(dispose => dispose()), { once: true });
+  } else {
+    this.attach_disposer(container, disposers);
+  }
 
   return container;
 }

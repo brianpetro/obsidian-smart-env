@@ -14,6 +14,7 @@ export function env_open_status_view(params = {}) {
 
 export const commands = {
   'env-status-view': {
+    before_load: true,
     name: 'Open Environment Status View',
 
     register_when({ plugin, env }) {

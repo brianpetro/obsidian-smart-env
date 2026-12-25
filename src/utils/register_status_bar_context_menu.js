@@ -19,6 +19,9 @@ export function register_status_bar_context_menu(env, status_container, deps = {
     ev.preventDefault();
     ev.stopPropagation();
 
+    // Inspect and export require populated collections.
+    if (env.state === 'init' || env.state === 'loading') return env.open_env_status_view();
+
     const menu = new MenuClass(plugin.app);
     env.build_menu?.('env:status_bar_menu', menu, env, {
       status_container,

@@ -197,14 +197,6 @@ export class SmartItemView extends ItemView {
    * @param {boolean|object} [params={}]
    */
   static open(workspace, params = {}) {
-    if (typeof params === 'boolean') {
-      params = { active: params };
-    }
-
-    const {
-      active = true,
-      state = null,
-    } = params;
     const existing_leaf = this.get_leaf(workspace);
     const open_location = this.default_open_location;
     let leaf;
@@ -230,34 +222,79 @@ export class SmartItemView extends ItemView {
       }
     }
 
+    void this.open_leaf(workspace, leaf, params);
+  }
+
+  /** Open a specific leaf, including a fresh tab selected by a subclass. */
+  static async open_leaf(workspace, leaf, params = {}) {
+    if (!leaf) return;
+    if (typeof params === 'boolean') {
+      params = { active: params };
+    }
+
+    const {
+      active = true,
+      state = null,
+    } = params;
     const view_state = { type: this.view_type, active };
     if (state && typeof state === 'object') {
       view_state.state = state;
     }
 
-    Promise.resolve(leaf?.setViewState?.(view_state))
-      .then(() => {
-        if (active) {
-          try {
-            workspace.revealLeaf?.(leaf);
-          } catch (error) {
-            console.warn(`Failed to reveal item view "${this.view_type}"`, error);
-          }
-        }
+    // Revealing can hydrate a deferred tab or stall after the view is already usable.
+    const reveal = async () => {
+      try {
+        await workspace.revealLeaf?.(leaf);
+      } catch (error) {
+        console.warn(`Failed to reveal item view "${this.view_type}"`, error);
+      }
+    };
+    // A reveal alone must not replace a selection awaiting the tab or the environment.
+    const attached = () => workspace.getLeavesOfType(this.view_type).includes(leaf);
+    const pending = leaf._smart_item_view_open;
+    if ((pending || leaf.view?._pending_render_params) && attached()) {
+      if (Object.keys(params).every(key => key === 'active')) {
+        if (active && (!pending || pending.ready || pending.params.active === false)) void reveal();
+        return;
+      }
+      // A new explicit target supersedes the last one, even if the new open fails.
+      if (leaf.view?._pending_render_params && !leaf.view._smart_item_view_initialized) {
+        leaf.view._pending_render_params = undefined;
+      }
+    }
 
-        // trigger render
-        setTimeout(() => {
-          this.get_view(workspace)?.render_view_when_ready(params);
-        }, 100);
-      })
-      .catch((error) => {
-        console.error(`Failed to open item view "${this.view_type}"`, error);
-      })
-    ;
+    // setViewState can run onOpen before it resolves. Bundled views share the exact leaf.
+    const request = { view_type: this.view_type, params };
+    leaf._smart_item_view_open = request;
+    const current = () => leaf._smart_item_view_open === request && attached();
+    try {
+      await leaf.setViewState(view_state);
+      if (!current()) return;
+      if (active) void reveal();
+      if (this.open_delay_ms) await new Promise(resolve => setTimeout(resolve, this.open_delay_ms));
+      if (!current()) return;
+      if (!leaf.view?.render_view_when_ready) {
+        // Inactive tabs can materialize much later, during initialize().
+        request.ready = true;
+        return;
+      }
+      delete leaf._smart_item_view_open;
+      leaf.view.render_view_when_ready(params);
+    } catch (error) {
+      // Release a delayed initial render without the failed request.
+      if (current() && leaf.view?._pending_render_params !== undefined) {
+        delete leaf._smart_item_view_open;
+        leaf.view.render_view_when_ready(leaf.view._pending_render_params);
+      }
+      console.error(`Failed to open item view "${this.view_type}"`, error);
+    } finally {
+      if (!request.ready && leaf._smart_item_view_open === request) delete leaf._smart_item_view_open;
+    }
   }
 
   static is_open(workspace) { return this.get_leaf(workspace)?.view instanceof this; }
   // instance
+  get is_opening() { return Boolean(this.leaf?._smart_item_view_open); }
   getViewType() { return this.constructor.view_type; }
   getDisplayText() { return this.constructor.display_text; }
   getIcon() { return this.constructor.icon_name; }
@@ -265,21 +302,32 @@ export class SmartItemView extends ItemView {
     this.app.workspace.onLayoutReady(() => Promise.resolve(this.initialize()).catch(console.error));
   }
   async initialize() {
+    if (this._loaded === false || this.leaf.view !== this) return;
+    const request = this.leaf._smart_item_view_open;
+    if (request && request.view_type !== this.constructor.view_type) {
+      delete this.leaf._smart_item_view_open;
+    } else if (request?.ready) {
+      delete this.leaf._smart_item_view_open;
+      this.render_view_when_ready(request.params);
+    }
     await this.render_mobile_status_bar();
 
-    const should_wait_for_env = this.constructor.wait_for_env !== false;
-    const wait_for_states = ['loaded'];
-
-    if (should_wait_for_env) {
-      await wait_for_env_to_load(this, { wait_for_states });
+    if (this.constructor.wait_for_env !== false) {
+      const ready = await wait_for_env_to_load(this, { wait_for_states: ['loaded'] });
+      if (ready === false) return;
     }
 
     this.container?.empty?.();
     this.register_plugin_events();
     this.app.workspace.registerHoverLinkSource(this.constructor.view_type, { display: this.getDisplayText(), defaultMod: true });
+    this._smart_item_view_initialized = true;
+    // Wait for the latest open unless a caller selected a newer target directly on the view.
+    if (this.is_opening && !this._pending_render_params) {
+      this._pending_render_params = {};
+      return;
+    }
     const render_params = this._pending_render_params;
     this._pending_render_params = undefined;
-    this._smart_item_view_initialized = true;
     this.render_view(render_params);
   }
 
@@ -305,6 +353,7 @@ export class SmartItemView extends ItemView {
       this._pending_render_params = params;
       return;
     }
+    this._pending_render_params = undefined;
     return this.render_view(params);
   }
   register_plugin_events() { /* OVERRIDE AS NEEDED */ }

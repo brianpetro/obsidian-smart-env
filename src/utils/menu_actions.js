@@ -123,7 +123,7 @@ export function collect_menu_entries(env, menu_key) {
 }
 
 /**
- * Index only native placements from the converged action config, once at load.
+ * Index only native placements from the converged action config.
  * The contributing main supplies the plugin instance and owns cleanup. Never
  * bind every placement to the first plugin that happened to start SmartEnv.
  */
@@ -140,12 +140,10 @@ export function collect_native_menus(env) {
       const contributors = configs.filter(config => config?.opts?.actions?.[action_key]?.menus?.[key]);
       const owner = contributors.find(config => config.opts.actions[action_key].action === action_entry.action)
         || contributors[0];
+      // A contributor may leave after registration closes but before the first load.
+      if (!owner && env.main) continue;
       const plugin = owner?.main;
-      if (plugin) {
-        const id = plugin.manifest.id;
-        const active = plugin.app?.plugins?.plugins?.[id];
-        if (plugin._loaded === false || (active && active !== plugin) || env.plugin_states?.[id] === 'deferred') continue;
-      }
+      if (!active_owner(env, plugin)) continue;
       if (!menus.has(event)) menus.set(event, []);
       menus.get(event).push({ action_key, action_entry, menu_spec, plugin });
     }
@@ -154,6 +152,13 @@ export function collect_native_menus(env) {
     menus.set(event, new Set(entries.sort(compare_entries)));
   }
   return menus;
+}
+
+function active_owner(env, plugin) {
+  if (!plugin) return true;
+  const id = plugin.manifest.id;
+  const active = plugin.app?.plugins?.plugins?.[id];
+  return plugin._loaded !== false && (!active || active === plugin) && env.plugin_states?.[id] !== 'deferred';
 }
 
 const native_actions = new WeakMap();
@@ -173,6 +178,7 @@ export function build_native_menu(env, menu_key, menu, entries, event) {
     if (added.has(action_key)) continue;
     if (Array.isArray(menu.items) && menu.items.some(item => item?._action_key === action_key)) continue;
     try {
+      if (!active_owner(env, plugin)) continue;
       const native = menu_spec.use_smart_source ? event.get_source?.() : event;
       if (!native) continue;
       const context = { env, plugin, native, menu, menu_key, action_key, action_entry };
@@ -185,7 +191,7 @@ export function build_native_menu(env, menu_key, menu, entries, event) {
 
       const menu_ctx = create_menu_ctx(env, menu_key, menu, scope, params, entry, native);
       if (!should_show(menu_ctx)) continue;
-      menu_ctx.is_current = () => entries.has(entry)
+      menu_ctx.is_current = () => entries.has(entry) && active_owner(env, plugin)
         && (!native.is_current || (native.is_current() && should_show(menu_ctx)));
       build_menu_entry(menu_ctx);
       added.add(action_key);
@@ -215,7 +221,11 @@ function resolve_menu_contexts(env, menu_key, menu, scope, params) {
       );
     })
     .map((entry) => {
-      return create_menu_ctx(env, menu_key, menu, scope, params, entry);
+      const ctx = create_menu_ctx(env, menu_key, menu, scope, params, entry);
+      // A menu can stay open across deactivation. Older hosts replace the Action itself.
+      ctx.is_current = () => env.config.actions?.[entry.action_key]?.action === entry.action_entry.action
+        && should_show(ctx);
+      return ctx;
     })
     .filter(should_show)
   ;

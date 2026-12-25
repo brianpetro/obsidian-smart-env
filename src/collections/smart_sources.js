@@ -230,7 +230,17 @@ export class SmartSources extends BaseSmartSources {
     this.block_collection?.mark_embed_queue_dirty?.();
   }
 
+  // The base init enumerates sources and installs file watchers. Both need a current vault inventory.
+  async init() {}
+
+  async init_fs(opts) {
+    // Take the initial vault inventory after sync, earlier queues and exclusion reads.
+    if (!this.fs_items_initialized && !opts?.force_refresh) await this.env.fs.load_files();
+    return super.init_fs(opts);
+  }
+
   async process_load_queue() {
+    await super.init();
     await this.data_adapter.process_load_queue();
     if (this.block_collection) {
       this.block_collection.loaded = Object.keys(this.block_collection.items || {}).length;

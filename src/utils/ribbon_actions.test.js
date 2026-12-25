@@ -331,13 +331,19 @@ test('registers configured placements before the required collection is availabl
       },
     },
   });
+  fixture.plugin.register_actions_onload = true;
   register_ribbon_actions(fixture.plugin);
   const [ribbon] = fixture.registered_ribbons;
   t.is(fixture.registered_ribbons.length, 1);
   t.false(ribbon.callback({}));
   t.is(action_call_ct, 0);
 
+  fixture.env.state = 'loading';
   fixture.env.smart_sources = { env: fixture.env };
+  t.false(ribbon.callback({}));
+  t.is(action_call_ct, 0);
+
+  fixture.env.state = 'loaded';
   t.true(ribbon.callback({}));
   t.is(action_call_ct, 1);
   register_ribbon_actions(fixture.plugin);

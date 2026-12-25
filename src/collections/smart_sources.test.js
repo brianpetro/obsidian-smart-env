@@ -1,6 +1,34 @@
 import test from 'ava';
 import { SmartSources } from './smart_sources.js';
 
+test('source discovery refreshes the shared inventory once, after earlier queues', async t => {
+  let scans = 0;
+  let paths = ['A.md', 'removed.md'];
+  const vault = {
+    file_paths: paths,
+    folder_paths: [],
+    files: {},
+    folders: {},
+    async load_files() {
+      scans++;
+      this.file_paths = paths;
+      this.files = Object.fromEntries(paths.map(path => [path, { path }]));
+    },
+  };
+  const collection = {
+    env: { fs: vault },
+    fs: { async load_exclusions() {}, post_process: paths => paths },
+  };
+  await SmartSources.prototype.init.call(collection);
+  t.is(scans, 0);
+  paths = ['A.md', 'B.md'];
+  await SmartSources.prototype.init_fs.call(collection);
+  t.deepEqual(Object.keys(collection.fs.files), paths);
+  collection.fs_items_initialized = Date.now();
+  await SmartSources.prototype.init_fs.call(collection);
+  t.is(scans, 1);
+});
+
 test('deleted source tombstones enter the adapter write chain immediately', async (t) => {
   let append_started = false;
   let finish_append;

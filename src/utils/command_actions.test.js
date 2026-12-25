@@ -564,3 +564,124 @@ test('retained commands recheck ownership once per publication and reject a repl
   t.false(command.checkCallback(false));
   t.is(runs, 1);
 });
+
+test('cold invocation captures once, skips partial data and uses the final scoped override', async t => {
+  const calls = [];
+  let path = 'A.md';
+  let captures = 0;
+  let starts = 0;
+  let finish;
+  const ready = new Promise(resolve => { finish = resolve; });
+  const { plugin, env, registered_commands } = create_plugin({
+    copy: {
+      action() { t.fail('base action'); },
+      action_scope: { type: 'item', collection_key: 'sources', item_arg: 'path' },
+      commands: { copy: {
+        register_when: () => true,
+        params() { captures++; return { path }; },
+        when({ params }) { return Boolean(params.path); },
+      } },
+    },
+  });
+  plugin.register_actions_onload = true;
+  env.state = 'loading';
+  env.sources = { get() { t.fail('read during initialization'); } };
+  plugin.ensure_loaded = () => { starts++; return ready; };
+  register_command_actions(plugin);
+  const command = registered_commands[0];
+  t.true(command.checkCallback(true));
+  t.is(starts, 0);
+  t.true(command.checkCallback(false));
+  t.is(starts, 1);
+  path = 'B.md';
+  env.sources = { get(key) {
+    return { env, collection: env.sources, actions: { copy(params) { calls.push([key, params.path]); } } };
+  } };
+  env.state = 'loaded';
+  finish(env);
+  await flush_promises();
+  t.is(captures, 2);
+  t.deepEqual(calls, [['A.md', 'A.md']]);
+});
+
+test('a cold command evaluates when once with the loaded scope', async t => {
+  const seen = [];
+  const { plugin, env, registered_commands } = create_plugin({
+    read: {
+      action() { seen.push(this); },
+      action_scope: { type: 'collection', collection_key: 'sources' },
+      commands: { read: {
+        register_when: () => true,
+        when({ scope }) { seen.push(scope); return scope.settings.enabled; },
+      } },
+    },
+  });
+  plugin.register_actions_onload = true;
+  env.state = 'init';
+  plugin.ensure_loaded = async () => {
+    env.state = 'loaded';
+    env.sources = { env, settings: { enabled: true } };
+    return env;
+  };
+  register_command_actions(plugin);
+  t.true(registered_commands[0].checkCallback(true));
+  t.deepEqual(seen, []);
+  t.true(registered_commands[0].checkCallback(false));
+  await flush_promises();
+  t.is(seen.length, 2);
+  t.is(seen[0], env.sources);
+  t.is(seen[1], env.sources);
+});
+
+test('only the explicitly early placement skips loading for an undeclared scope', async t => {
+  const calls = [];
+  const spec = { register_when: () => true };
+  const { plugin, env, registered_commands } = create_plugin({
+    open: {
+      action() { calls.push('open'); },
+      commands: { open: { ...spec, before_load: true } },
+    },
+    read: {
+      action() { calls.push('read'); },
+      commands: { read: spec },
+    },
+  });
+  plugin.register_actions_onload = true;
+  env.state = 'init';
+  let finish;
+  plugin.ensure_loaded = () => {
+    calls.push('load');
+    return new Promise(resolve => { finish = resolve; });
+  };
+  register_command_actions(plugin);
+  const [open, read] = registered_commands;
+  t.true(read.checkCallback(true));
+  t.deepEqual(calls, []);
+  t.true(open.checkCallback(false));
+  t.deepEqual(calls, ['open']);
+  t.true(read.checkCallback(false));
+  t.deepEqual(calls, ['open', 'load']);
+  env.state = 'loaded';
+  finish(env);
+  await flush_promises();
+  t.deepEqual(calls, ['open', 'load', 'read']);
+});
+
+test('separately registered commands preserve synchronous checks without loading', t => {
+  let runs = 0;
+  const { plugin, env, registered_commands } = create_plugin({
+    existing: {
+      action() { runs++; },
+      commands: { existing: {
+        register_when: () => true,
+        when({ scope }) { return scope === env; },
+      } },
+    },
+  });
+  env.state = 'init';
+  plugin.ensure_loaded = () => t.fail('an unrelated plugin started loading');
+  register_command_actions(plugin);
+  t.true(registered_commands[0].checkCallback(true));
+  t.true(registered_commands[0].checkCallback(false));
+  t.is(runs, 1);
+});

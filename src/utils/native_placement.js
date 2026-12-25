@@ -4,6 +4,22 @@ import {
   run_action_entry,
 } from 'smart-environment';
 
+// Retire both register_actions_onload checks together when all supported plugins opt in.
+// Keep the collection scope check even for placements marked before_load.
+/** Before readiness, a native control can open a view or wait for its real scope. */
+export function native_action_pending(plugin, entry, spec) {
+  const state = plugin?.env?.state;
+  return plugin?.register_actions_onload && state && state !== 'loaded'
+    && !(spec.before_load && !entry.action_scope?.collection_key);
+}
+
+/** Check callbacks and menu construction never enter this path. */
+export async function run_after_load(plugin, run) {
+  const env = await plugin.ensure_loaded();
+  if (env?.state !== 'loaded' || plugin.env !== env) return false;
+  return run();
+}
+
 /**
  * Validate a whole batch before the plugin adds any commands or ribbons.
  * normalize() validates a descriptor and may supply matches(live_spec).
@@ -13,6 +29,7 @@ import {
  */
 export function register_native_placements(plugin, placement) {
   const { env, app } = plugin;
+  if (env?.plugin_states?.[plugin.manifest?.id] === 'deferred') return;
   const actions = env?.config?.actions;
   const { field, source, noun = source, normalize, add } = placement;
   const label = humanize(source);
@@ -80,7 +97,7 @@ function create_callback(identity, { field, source, label, id, matches }) {
   const event_source = `${source}:${plugin.manifest.id}:${id}`;
   const report_failure = error => console.error(`${label} action failed: ${id}`, error);
 
-  return (args) => {
+  return function run(args, captured) {
     if (plugin._loaded === false) return false;
     try {
       const { env, app } = plugin;
@@ -101,11 +118,21 @@ function create_callback(identity, { field, source, label, id, matches }) {
       validate_hooks(spec, source, id);
 
       const ctx = { ...identity, env, app, ...args };
-      const params = typeof spec.params === 'function' ? spec.params(ctx) : spec.params ?? {};
+      const params = captured ?? (typeof spec.params === 'function' ? spec.params(ctx) : spec.params ?? {});
       assert_synchronous(params, `${label} params must be synchronous: ${id}`);
       if (!is_object(params)) throw new TypeError(`${label} params must be an object: ${id}`);
 
-      const scope = spec.get_scope
+      if (native_action_pending(plugin, entry, spec)) {
+        if (env.state !== 'init' && env.state !== 'loading') return false;
+        if (typeof plugin.ensure_loaded !== 'function') return false;
+        if (args.checking) return true;
+        // Recheck the live placement after the load, preserving the original input.
+        void run_after_load(plugin, () => run(args, params)).catch(report_failure);
+        return true;
+      }
+
+      const early = plugin.register_actions_onload && env.state && env.state !== 'loaded';
+      const scope = early ? env : spec.get_scope
         ? spec.get_scope({ ...ctx, params })
         : resolve_action_scope(env, action_key, entry, params);
       assert_synchronous(scope, `${label} get_scope must be synchronous: ${id}`);
@@ -132,6 +159,9 @@ function create_callback(identity, { field, source, label, id, matches }) {
 }
 
 function validate_hooks(spec, source, id) {
+  if (spec.before_load !== undefined && typeof spec.before_load !== 'boolean') {
+    throw new TypeError(`Invalid ${source} before_load: ${id}`);
+  }
   if (spec.params !== undefined && typeof spec.params !== 'function' && !is_object(spec.params)) {
     throw new TypeError(`Invalid ${source} params: ${id}`);
   }

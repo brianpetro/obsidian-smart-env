@@ -413,9 +413,11 @@ export function get_env_activity_state(env) {
       view_status: current_collection_label
         ? `${current_collection_label} • ${collection_status}`
         : collection_status,
-      view_summary: current_collection_label
-        ? `Loading collection: ${current_collection_label}.`
-        : 'Preparing collections, sources, and shared plugin state.',
+      view_summary: env.obsidian_is_syncing
+        ? 'Waiting for Obsidian Sync to finish...'
+        : current_collection_label
+          ? `Loading collection: ${current_collection_label}.`
+          : 'Preparing collections, sources, and shared plugin state.',
       view_details: [
         collection_loading.total > 0
           ? `${collection_loading.loaded} of ${collection_loading.total} collection${collection_loading.total === 1 ? '' : 's'} loaded.`
@@ -486,9 +488,7 @@ export function get_env_activity_state(env) {
 
 /**
  * Determine whether status surfaces should keep polling the shared activity
- * state. Polling is limited to active export/load/import/embed phases and the
- * deferred pre-load state so mobile status surfaces can transition into
- * loading without being reopened.
+ * state. The loading event wakes idle surfaces when a user requests data.
  *
  * @param {import('../../smart_env.js').SmartEnv} env
  * @returns {boolean}
@@ -496,6 +496,8 @@ export function get_env_activity_state(env) {
 export function should_poll_env_activity(env) {
   const activity_state = get_env_activity_state(env);
   if (get_status_bar_notice_preview(env?.event_logs)) return true;
+  // Hosts predating init() can start a mobile load without emitting a loading event.
+  if (activity_state.kind === 'not_loaded') return env?.state === 'init' && !env.init;
   return [
     'exporting',
     'embed_active',
@@ -503,7 +505,6 @@ export function should_poll_env_activity(env) {
     'importing',
     'reimporting',
     'loading',
-    'not_loaded',
   ].includes(activity_state.kind);
 }
 

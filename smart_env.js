@@ -4,7 +4,7 @@ import {
   TFile,
 } from 'obsidian';
 import { SmartEnv as BaseSmartEnv } from 'smart-environment';
-import { compare_versions, normalize_version_value } from 'smart-environment/utils/compare_versions.js';
+import { compare_versions } from 'smart-environment/utils/compare_versions.js';
 import { merge_env_config } from 'smart-environment/utils/merge_env_config.js';
 import { camel_case_to_snake_case } from 'smart-utils/camel_case_to_snake_case.js';
 import { build_plugin_config, is_supported_plugin, is_supported_smart_env_version } from './src/utils/plugin_config.js';
@@ -55,7 +55,9 @@ export class SmartEnv extends BaseSmartEnv {
     this.global_ref.smart_env = env;
   }
   static get is_locked() {
-    return this.global_env?.state === 'loaded'
+    const env = this.global_env;
+    // Older implementations only seal the global reference after loading.
+    return Boolean(env && (env.state !== 'init' || env._init_promise !== undefined))
       || Object.getOwnPropertyDescriptor(this.global_ref, 'smart_env')?.configurable === false;
   }
 
@@ -92,7 +94,6 @@ export class SmartEnv extends BaseSmartEnv {
 
   /** Register synchronously so Obsidian can restore views before layout readiness. */
   static create(plugin, env_config) {
-    handle_outdated_plugins(this);
     if (!plugin) throw new Error("SmartEnv.create: 'plugin' parameter is required.");
     if (!env_config) throw new Error("SmartEnv.create: 'env_config' parameter is required.");
     const existing_env = this.global_env;
@@ -100,7 +101,7 @@ export class SmartEnv extends BaseSmartEnv {
     if (existing_env && this.is_locked) {
       handle_env_load_attempt_after_loaded(existing_env, plugin);
       this.create_env_getter(plugin);
-      return existing_env;
+      return Promise.resolve(existing_env);
     }
 
     add_smart_chat_icon();
@@ -117,60 +118,131 @@ export class SmartEnv extends BaseSmartEnv {
       if (existing_env) {
         clearTimeout(existing_env.load_timeout); // Older bundles still schedule a timer.
         existing_env.state = 'superceded';
+        existing_env._native_menus_teardown?.();
       }
       this.global_env = env;
     }
     const key = this.add_main(plugin, opts);
     if (existing_env && env !== existing_env) env.primary_main_key = key;
-    plugin.register?.(() => this.unload_main(plugin));
     // Register environment-owned views before Obsidian restores the workspace layout.
     env.register_env_item_views?.();
     // An older winning bundle owns its layout callback.
     if (!env.on_layout_ready || env._startup_load_registration) return Promise.resolve(env);
-    env._startup_load_registration = true;
-    // Keep the plugin's synchronous setup ahead of an already-ready workspace.
-    return Promise.resolve().then(() => {
-      plugin.app.workspace.onLayoutReady(() => env.on_layout_ready());
-      return env;
+    // Keep synchronous plugin setup first. Early init and load share the layout result.
+    env._startup_load_registration = Promise.resolve().then(() => new Promise((resolve, reject) => {
+      plugin.app.workspace.onLayoutReady(() => {
+        try {
+          env.on_layout_ready(); // Automatic load itself waits for layout.
+          resolve();
+        } catch (error) {
+          reject(error);
+        }
+      });
+    }));
+    env._startup_load_registration.catch(error => {
+      if (env._load_promise) return;
+      env.state = 'load_error';
+      env._load_promise = env._startup_load_registration;
+      env._resolve_load?.();
+      console.error(error);
     });
+    return Promise.resolve(env);
   }
 
   static add_main(plugin, opts) {
-    const key = camel_case_to_snake_case(plugin.constructor.name);
-    const previous = this.smart_env_configs[key]?.main;
     const env = this.global_env;
-    this.smart_env_configs[key] = { main: plugin, opts };
     this.create_env_getter(plugin);
-    // Do not expose aliases before ready_to_load_collections().
-    if (env && ((previous && env[key] === previous) || (env._main_aliases_ready && !(key in env)))) {
-      env[key] = plugin;
+    if (this.is_locked) {
+      handle_env_load_attempt_after_loaded(env, plugin);
+      return;
     }
+    const key = camel_case_to_snake_case(plugin.constructor.name);
+    this.smart_env_configs[key] = { main: plugin, opts };
     invalidate_plugin_config(env);
+    plugin.register?.(() => {
+      // The host or the plugin may have been replaced since registration.
+      if (this.smart_env_configs[key]?.main !== plugin) return;
+      const host = this.global_env;
+      const transfer_commands = host?.main === plugin && plugin._registered_command_actions?.size;
+      delete this.smart_env_configs[key];
+      if (host?.[key] === plugin) delete host[key];
+      invalidate_plugin_config(host);
+      if (host && !host.main && Object.getOwnPropertyDescriptor(this.global_ref, 'smart_env')?.configurable) {
+        // Older hosts do not retire themselves in invalidate_config().
+        host.state = 'superceded';
+        delete this.global_ref.smart_env;
+      }
+      if (transfer_commands) host.main?.register_command_actions?.();
+    });
     return key;
   }
 
-  static unload_main(plugin) {
-    const key = camel_case_to_snake_case(plugin.constructor.name);
-    // A replaced plugin can finish unloading after its successor registers.
-    if (this.smart_env_configs[key]?.main !== plugin) return;
-    const env = this.global_env;
-    const transfer_commands = env?.main === plugin && plugin._registered_command_actions?.size;
-    delete this.smart_env_configs[key];
-    if (env?.[key] === plugin) delete env[key];
-    invalidate_plugin_config(env);
-    if (env && !this.is_locked && !env.main) {
-      // An abandoned instance must not lock the next plugin out.
-      env.state = 'superceded';
-      delete this.global_ref.smart_env;
-    }
-    if (transfer_commands) env.main?.register_command_actions?.();
+  // During rollout, plugins that register controls after readiness still need
+  // automatic desktop loading. All contributors must opt in before we can defer.
+  // When all supported bundles register onload, remove this gate,
+  // both command registration fallbacks and the three-second delay together.
+  get defer_loading() {
+    return Object.values(this.smart_env_configs).every(({ main }) => main.register_actions_onload);
   }
 
-  unload_main(plugin) {
-    this.constructor.unload_main(plugin);
+  // A dormant host may be replaced. Once initialization starts, even an older
+  // bundle must see the shared registration lock before the first await.
+  close_registration() {
+    if (this.global_ref.smart_env !== this
+      || Object.getOwnPropertyDescriptor(this.global_ref, 'smart_env')?.configurable === false) return;
+    Object.defineProperty(this.global_ref, 'smart_env', {
+      get: () => this,
+      set: () => this.handle_env_load_attempt_after_loaded(),
+      configurable: false,
+    });
+
+    // Capture the complete session config before initialization can yield.
+    void this.config;
+  }
+
+  // Older bundles emit a restart event even before EventLogs subscribes.
+  get events() {
+    const events = super.events;
+    events.on('smart_env:restart_required', event => {
+      if (!this.event_logs || this.event_logs.pending_events) show_restart_notice(event.message);
+    });
+    return events;
+  }
+
+  init() {
+    this.close_registration();
+    return super.init();
+  }
+
+  load() {
+    this.close_registration();
+    const loading = super.load();
+    this._resolve_load?.();
+    return loading;
+  }
+
+  invalidate_config() {
+    if (!this.constructor.is_locked) super.invalidate_config();
+    // Older bundles also call this hook when removing the last contributor.
+    if ((this.state === 'init' || this.state === 'loading') && !this.main) this.state = 'superceded';
+  }
+
+  async prepare_data_dir() {
+    await this._startup_load_registration;
+    await this.wait_for_obsidian_sync();
+  }
+
+  async init_collections(config) {
+    await super.init_collections(config);
+    if (this.state !== 'loaded') await super.load_collections({ event_logs: this.collections.event_logs });
   }
 
   async run_load() {
+    this.events.emit('smart_env:loading');
+    // A failed background read leaves init() available for a fresh attempt.
+    if (this._init_promise) await this._init_promise.catch(() => this.init());
+    else if (this.obsidian_app.workspace.layoutReady === false) await this.init();
+    else await this._startup_load_registration;
     if (!this.smart_secrets) {
       await SmartSecrets.create(this, {
         adapter: ObsidianSecretsAdapter,
@@ -188,11 +260,12 @@ export class SmartEnv extends BaseSmartEnv {
   on_layout_ready() {
     const { plugin, global_ref } = this;
     if (global_ref.smart_env !== this || !plugin) return;
+    this.close_registration();
+    handle_outdated_plugins();
     this.register_notification_dispatchers();
     this.register_env_item_views();
     this.register_env_settings_tab();
-    // Keep environment commands available while loading is deferred or in progress.
-    plugin.register_command_actions?.();
+    if (!plugin.register_actions_onload) plugin.register_command_actions?.();
 
     if (typeof this._onboarding_events_teardown !== 'function') {
       this._onboarding_events_teardown = register_first_of_event_notifications(this);
@@ -210,7 +283,14 @@ export class SmartEnv extends BaseSmartEnv {
     if (Platform.isDesktop) this.register_status_bar();
   
     if (this.state !== 'init') return;
-    if (!Platform.isMobile) return this.load().catch(error => console.error('Error loading SmartEnv:', error));
+    // Plugins that register their controls after loading still need desktop startup.
+    if (this.defer_loading) {
+      // Registration never awaits settings or data. A failed queue remains in init for load().
+      this.init().catch(error => console.error('Error preparing SmartEnv:', error));
+      if (!Platform.isMobile) return;
+    } else if (!Platform.isMobile) {
+      return this.load().catch(error => console.error('Error loading SmartEnv:', error));
+    }
 
     const frag = this.smart_view.create_doc_fragment(
       '<div><p>Smart Environment loading deferred on mobile.</p><button>Load Smart Environment</button></div>',
@@ -237,39 +317,24 @@ export class SmartEnv extends BaseSmartEnv {
 
     this.register_configured_modals();
     this.refresh_status_bar();
-    this.main?.register_command_actions?.();
+    if (!this.main?.register_actions_onload) this.main?.register_command_actions?.();
   }
 
-  load() {
-    if (this._load_promise) return this._load_promise;
-    // Publish once, after every required step including Pro migration.
-    this._load_promise = super.load().then(env => {
-      if (this.state !== 'loaded' || this.global_ref.smart_env !== this) return env;
-      try {
-        register_native_menus(this);
-        Object.defineProperty(this.global_ref, 'smart_env', {
-          get: () => this,
-          set: () => this.handle_env_load_attempt_after_loaded(),
-          configurable: false,
-        });
-      } catch (error) {
-        this.state = 'load_error';
-        this._native_menus_teardown?.();
-        throw error;
-      }
-      for (const { main } of Object.values(this.smart_env_configs)) {
-        this.plugin_states[main.manifest?.id || 'unknown-plugin'] = 'loaded';
-      }
-      return env;
-    });
-    return this._load_promise;
+  publish_loaded() {
+    if (this.state !== 'loading' || this.global_ref.smart_env !== this) return;
+    register_native_menus(this);
+    super.publish_loaded();
+    for (const { main } of Object.values(this.smart_env_configs)) {
+      const id = main.manifest?.id || 'unknown-plugin';
+      if (this.plugin_states[id] !== 'deferred') this.plugin_states[id] = 'loaded';
+    }
   }
 
   /** Loaded waiters share a passive check. Named aliases can be ready earlier. */
   static wait_for({ main } = {}) {
     const env = this.global_env;
     if (main || !env) return wait_for_host(this, main);
-    return env._loaded_wait ??= wait_for_host(this);
+    return env._ready_wait ??= wait_for_host(this);
   }
 
   handle_env_load_attempt_after_loaded() {
@@ -396,9 +461,13 @@ export class SmartEnv extends BaseSmartEnv {
           const env = global_ref.smart_env;
           if (!env?.main || env._status_view_subscription) return;
           if (!env.main[open_method_name]) return env.register_env_item_views({ register_event: true });
-          env._status_view_subscription = env.events.on(event_name, params => {
-            if (env.main) env.open_env_status_view(params);
-          });
+          try {
+            env._status_view_subscription = env.events.on(event_name, params => {
+              if (env.main) env.open_env_status_view(params);
+            });
+          } catch (error) {
+            console.error(error);
+          }
         });
       }
       this._env_status_owners ??= new WeakSet();
@@ -638,11 +707,10 @@ export class SmartEnv extends BaseSmartEnv {
 
   // WAIT FOR OBSIDIAN SYNC
   async ready_to_load_collections() {
-    this._main_aliases_ready = true;
     for (const [key, { main }] of Object.entries(this.smart_env_configs)) {
       this[key] = main;
     }
-    await new Promise((r) => setTimeout(r, 3000)); // wait 3 seconds for other processes to finish
+    if (!this.defer_loading) await new Promise((r) => setTimeout(r, 3000)); // wait 3 seconds for other processes to finish
     await this.wait_for_obsidian_sync();
   }
 
@@ -715,11 +783,11 @@ function download_json(json, filename) {
 }
 
 function handle_env_load_attempt_after_loaded(env, plugin_instance) {
-  console.warn('Received attempt to load another SmartEnv after one has already loaded');
+  console.warn('SmartEnv registration deferred until restart');
   // The legacy global lock callback has no plugin identity and can only request a restart.
   const plugin_id = plugin_instance?.manifest?.id;
   if (plugin_instance) {
-    if (!plugin_id?.startsWith('smart-') || env.main === plugin_instance) return;
+    if (!plugin_id || env.main === plugin_instance) return;
     // An ID's loaded state can outlive its owner after uninstall.
     if (Object.values(env.smart_env_configs || {}).some(rec => rec?.main === plugin_instance)) return;
     const registered = plugin_instance.app?.plugins?.plugins?.[plugin_id];
@@ -727,30 +795,11 @@ function handle_env_load_attempt_after_loaded(env, plugin_instance) {
     env.plugin_states ??= {};
     env.plugin_states[plugin_id] = 'deferred';
   }
-  const notice_message = `Smart Plugins waiting to load. Restart Obsidian to load ${plugin_id || 'new plugins'} into the Smart Environment.`;
-  if(is_supported_smart_env_version(env.constructor.version)) {
-    env.events.emit('smart_env:restart_required', {
-      level: 'attention',
-      message: notice_message,
-      event_source: 'SmartEnv.create',
-      btn_text: 'Restart Obsidian',
-      btn_callback: 'app:reload',
-      timeout: 10000, // 10 seconds
-    });
-  } else {
-    // TEMP handle older versions that don't support events.emit for notices
-    const notice_frag = document.createDocumentFragment();
-    notice_frag.createEl('p', { text: notice_message });
-    notice_frag.createEl('button', { text: 'Restart Obsidian' }).addEventListener('click', (e) => {
-      app.commands.executeCommandById('app:reload');
-      e.target.textContent = 'Reloading...';
-    });
-    new Notice(notice_frag, 0);
-  }
+  show_restart_notice(`Restart Obsidian to load ${plugin_id || 'new plugins'} into the Smart Environment.`);
   if (!plugin_instance) return;
   // Give the arriving plugin time to register, then clean up only its temporary UI.
   setTimeout(() => {
-    if (!env.plugin || plugin_instance.app?.plugins?.plugins?.[plugin_id] !== plugin_instance) return;
+    if (plugin_instance.app?.plugins?.plugins?.[plugin_id] !== plugin_instance) return;
     if (env.plugin_states?.[plugin_id] !== 'deferred' || plugin_instance._loaded === false) return;
     try {
       plugin_instance.unload();
@@ -760,18 +809,18 @@ function handle_env_load_attempt_after_loaded(env, plugin_instance) {
   }, 3000);
 }
 
-function handle_outdated_plugins(env_class) {
-  const smart_plugin_ids = Array.from(app.plugins.enabledPlugins).filter((id) => id.startsWith('smart-'));
-  const all_enabled_initialized = smart_plugin_ids.every((plugin_id) => {
-    return app.plugins.plugins[plugin_id];
+function show_restart_notice(message) {
+  const notice_frag = document.createDocumentFragment();
+  notice_frag.createEl('p', { text: message });
+  notice_frag.createEl('button', { text: 'Restart Obsidian' }).addEventListener('click', (e) => {
+    app.commands.executeCommandById('app:reload');
+    e.target.textContent = 'Reloading...';
   });
-  // After startup an enabled, deferred plugin can stay absent until reload.
-  if (!all_enabled_initialized && !env_class.is_locked) {
-    setTimeout(() => {
-      handle_outdated_plugins(env_class);
-    }, 1);
-    return;
-  }
+  new Notice(notice_frag, 0);
+}
+
+function handle_outdated_plugins() {
+  const smart_plugin_ids = Array.from(app.plugins.enabledPlugins).filter((id) => id.startsWith('smart-'));
   const outdated_smart_plugins = smart_plugin_ids
     .reduce((acc, plugin_id) => {
       const plugin_instance = app.plugins.plugins[plugin_id];
@@ -822,15 +871,35 @@ function handle_outdated_plugins(env_class) {
 // publishes readiness, including when a legacy bundle performs the takeover.
 async function wait_for_host(Env, main) {
   let env = Env.global_env;
+  const initial = env;
+  let loading;
   while (!env || !(main ? env[main] : env.state === 'loaded')) {
+    // Restored views can still be listening to the original host. Older
+    // bundles also lack the loading event. Share this check across views.
+    if (!main && env?.state === 'loading' && loading !== env) {
+      loading = env;
+      if (env !== initial || !env.init) {
+        // A retired view's progress listener must not fail the active host.
+        try { initial?.events?.emit('smart_env:loading'); }
+        catch (error) { console.error(error); }
+      }
+    }
+    if (env?.state === 'superceded') return new Promise(() => {});
     if (env?.state === 'load_error') {
       await env._load_promise;
       throw new Error('SmartEnv failed to load.');
     }
-    await new Promise(resolve => setTimeout(resolve, main ? 1000 : 100));
+    if (!main && env?.close_registration && Env.is_locked) {
+      // Waiters on a replaced host also need to observe the start of loading.
+      // Wake them together, then follow the real load promise, independent of UI events.
+      if (env._load_promise) await env._load_promise;
+      else await (env._load_start ??= new Promise(resolve => { env._resolve_load = resolve; }));
+    } else {
+      await new Promise(resolve => setTimeout(resolve, main ? 1000 : 100));
+    }
     const next_env = Env.global_env;
     if (env && env !== next_env) {
-      delete env._loaded_wait;
+      delete env._ready_wait;
       // Final unload abandons passive callers without resuming setup or reporting a load error.
       if (!next_env) return new Promise(() => {});
     }
@@ -842,15 +911,10 @@ async function wait_for_host(Env, main) {
   return env;
 }
 
-// Core and Pro have independent package versions. Prefer Pro within a compatible
-// generation, then use the version to choose between equivalent implementations.
+// Core and Pro have independent package versions. Compare versions within a track.
 function prefer_runtime(candidate, current) {
-  const version = current.constructor?.version;
-  if (Boolean(candidate.is_pro) !== Boolean(current.is_pro) && is_supported_smart_env_version(version)) {
-    const major = normalize_version_value(version).parts[0];
-    if (normalize_version_value(candidate.version).parts[0] === major) return Boolean(candidate.is_pro);
-  }
-  return compare_versions(candidate.version, version) > 0;
+  if (Boolean(candidate.is_pro) !== Boolean(current.is_pro)) return Boolean(candidate.is_pro);
+  return compare_versions(candidate.version, current.constructor.version) > 0;
 }
 
 function invalidate_plugin_config(env) {

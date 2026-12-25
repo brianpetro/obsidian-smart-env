@@ -73,6 +73,15 @@ export class EventLogs extends BaseEventLogs {
     };
   }
 
+  pending_events = [];
+
+  async process_load_queue() {
+    await super.process_load_queue();
+    const pending = this.pending_events;
+    delete this.pending_events;
+    for (const [key, event] of pending || []) this.on_any_event(key, event);
+  }
+
   get settings_config() {
     return { ...settings_config };
   }
@@ -83,6 +92,12 @@ export class EventLogs extends BaseEventLogs {
    * @returns {object|null}
    */
   on_any_event(event_key, event = {}) {
+    // Wait for persisted counters and mutes before deciding whether this is a first hit.
+    if (this.pending_events) {
+      // SmartEnv already shows restart requests while history is unavailable.
+      if (event_key !== 'smart_env:restart_required') this.pending_events.push([event_key, event]);
+      return null;
+    }
     const session_entry = super.on_any_event(event_key, event);
     this.show_native_notice(session_entry, { event_key, event });
     return session_entry;

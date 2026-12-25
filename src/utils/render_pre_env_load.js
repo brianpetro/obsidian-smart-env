@@ -9,7 +9,7 @@ export function render_pre_env_load(scope) {
       // button to open show env status view
       const status_btn = container.createEl('button', { text: 'Show loading status' });
       status_btn.addEventListener('click', () => {
-        env.open_env_status_view();
+        scope.env.open_env_status_view();
       });
     } else {
       container.createEl('p', { text: 'Smart Environment not yet initialized.' });
@@ -18,6 +18,8 @@ export function render_pre_env_load(scope) {
         load_btn.disabled = true;
         load_btn.textContent = 'Loading Smart Environment…';
         try {
+          // A dormant Core can have been replaced since this button was rendered.
+          const { env } = scope;
           if (Platform.isMobile && typeof env.start_mobile_env_load === 'function') {
             await env.start_mobile_env_load({ source: 'settings_tab' });
           } else {

@@ -19,6 +19,8 @@ import {
  */
 export class SmartPlugin extends Plugin {
   SmartEnv = SmartEnv;
+  // Older hosts still read this flag to decide whether to defer loading.
+  register_actions_onload = true;
   /** @type {TEnv} Set by `SmartEnv.create_env_getter`. */
   env;
 
@@ -28,12 +30,32 @@ export class SmartPlugin extends Plugin {
   }
 
   initialize_on_layout_ready() {
+    if (!this.is_registered) return;
+    // New contributions can add controls to a previously registered plugin.
+    for (const { main } of Object.values(this.env.smart_env_configs)) {
+      // When all supported plugins register onload, remove the check and keep the pass.
+      if (!main?.register_actions_onload) continue;
+      main.register_command_actions();
+      main.register_ribbon_actions();
+    }
     this.app.workspace.onLayoutReady(() => {
       if (!this.is_registered) return;
       this.initialize().catch(error => {
         if (this.is_registered) console.error(`Failed to initialize ${this.manifest.id}:`, error);
       });
     });
+  }
+
+  // Wait for admission to finish before starting a load from a native control.
+  async ensure_loaded() {
+    const { workspace } = this.app;
+    if (workspace.layoutReady === false) {
+      await new Promise(resolve => workspace.onLayoutReady(resolve));
+    }
+    if (!this.is_registered) return;
+    const env = this.env;
+    await env.load();
+    if (this.is_registered && env === this.env && env.state === 'loaded') return env;
   }
 
   /**

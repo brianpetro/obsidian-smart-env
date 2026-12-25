@@ -1,7 +1,7 @@
 /**
- * Open the Smart Context named-contexts dashboard.
+ * Open the registered plugin's release notes.
  *
- * @this {import('smart-contexts').SmartContexts} Collection scope
+ * @this {object}
  * @param {object} [params={}]
  * @param {object} [params.plugin]
  * @returns {boolean}
@@ -12,6 +12,7 @@ export function plugin_open_release_notes(params = {}) {
 
 export const commands = {
   'release-notes': {
+    before_load: true,
     name: 'Open: Release Notes',
 
     register_when({ plugin }) {
@@ -21,10 +22,6 @@ export const commands = {
 
     params({ plugin }) {
       return { plugin };
-    },
-
-    get_scope({ env }) {
-      return env;
     },
   },
 };

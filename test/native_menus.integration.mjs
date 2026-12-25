@@ -445,19 +445,37 @@ test('unindexed Markdown and rejected targets also share one read without leakin
   assert.equal(reads, 4);
 });
 
-test('only the loaded global environment subscribes once per declared native menu', async () => {
-  const { env, listeners, register_native_menus } = create_fixture({ register: false, pro: true, templates: true });
+// Exercise the actual shared load promise and host publication, without filesystem I/O.
+function prepare_load(env, register_native_menus) {
+  const { SmartEnv: BaseSmartEnv } = load_module('jsbrains/smart-environment/smart_env.js', ['SmartEnv'], { pkg: {} });
   const { SmartEnv } = load_module('obsidian-smart-env/smart_env.js', ['SmartEnv'], {
-    pkg: {}, menu_styles: '', register_native_menus,
-    BaseSmartEnv: class { async load() { return this; } },
+    pkg: {}, menu_styles: '', register_native_menus, BaseSmartEnv,
   });
+  env.state = 'init';
+  env.run_load = () => {};
+  env.after_load = () => {};
+  env.close_registration = SmartEnv.prototype.close_registration;
+  env.events = { on() {} };
+  env.publish_loaded = SmartEnv.prototype.publish_loaded;
+  return SmartEnv;
+}
+
+test('only the winning environment subscribes to native menus during publication', async () => {
+  const { env, listeners, register_native_menus } = create_fixture({ register: false, pro: true, templates: true });
+  const SmartEnv = prepare_load(env, register_native_menus);
   env.unload_embeddings = () => {};
   const load = candidate => SmartEnv.prototype.load.call(candidate);
   const retired = Object.create(env);
-  retired.state = 'superceded';
+  retired.run_load = () => { retired.state = 'superceded'; };
   await load(retired);
   await load(Object.create(env));
   assert.deepEqual(listeners, {});
+  const workspace = env.obsidian_app.workspace;
+  const subscribe = workspace.on;
+  workspace.on = (...args) => {
+    assert.equal(env.state, 'loading');
+    return subscribe(...args);
+  };
   const pending = load(env);
   assert.equal(load(env), pending);
   await pending;
@@ -644,12 +662,9 @@ test('a broken placement cannot suppress another plugin on the same menu', () =>
   assert.deepEqual(menu.keys(), [context_key, connections_key]);
 });
 
-test('failed menu registration removes partial subscriptions and leaves the host unlocked', async () => {
+test('failed menu registration rolls back subscriptions, rejects both callers and keeps registration closed', async () => {
   const { env, listeners, register_native_menus } = create_fixture({ register: false });
-  const { SmartEnv } = load_module('obsidian-smart-env/smart_env.js', ['SmartEnv'], {
-    pkg: {}, menu_styles: '', register_native_menus,
-    BaseSmartEnv: class { async load() { return this; } },
-  });
+  const SmartEnv = prepare_load(env, register_native_menus);
   const workspace = env.obsidian_app.workspace;
   const subscribe = workspace.on;
   const failure = new Error('second event failed');
@@ -658,11 +673,58 @@ test('failed menu registration removes partial subscriptions and leaves the host
     if (++count === 2) throw failure;
     return subscribe(...args);
   };
-  const pending = SmartEnv.prototype.load.call(env);
-  await assert.rejects(pending, error => error === failure);
+  SmartEnv.global_ref = env.global_ref;
+  const demand = SmartEnv.prototype.load.call(env);
+  const wait = SmartEnv.wait_for();
+  for (const result of await Promise.allSettled([demand, wait])) assert.equal(result.reason, failure);
   assert.equal(env.state, 'load_error');
-  assert.equal(Object.getOwnPropertyDescriptor(env.global_ref, 'smart_env').configurable, true);
+  assert.equal(Object.getOwnPropertyDescriptor(env.global_ref, 'smart_env').configurable, false);
   assert.equal(env._native_menus_teardown, undefined);
   assert.equal(count, 2);
   assert.ok(Object.values(listeners).every(handlers => !handlers.length));
 });
+
+test('all pre-layout contributors share one menu registration at readiness', async () => {
+  const f = create_fixture({ register: false });
+  const { app, env, listeners, register_native_menus, plugins } = f;
+  app.plugins = { enabledPlugins: new Set() };
+  let layout;
+  app.workspace.onLayoutReady = callback => { layout = callback; };
+  const { SmartEnv: BaseSmartEnv } = load_module('jsbrains/smart-environment/smart_env.js',
+    ['SmartEnv'], { pkg: {} });
+  const { SmartEnv: Host } = load_module('obsidian-smart-env/smart_env.js', ['SmartEnv'], {
+    BaseSmartEnv, register_native_menus, pkg: { version: '3.1.6' }, app, default_config: {},
+    menu_styles: '', clearTimeout, add_smart_chat_icon() {}, add_smart_connections_icon() {},
+    add_smart_lookup_icon() {}, add_smart_icons() {}, compare_versions: () => 0,
+    normalize_version_value: () => ({ parts: [3] }), is_supported_smart_env_version: () => true,
+    camel_case_to_snake_case: key => key.toLowerCase(), is_supported_plugin: () => true,
+    merge_env_config: config => config,
+    build_plugin_config(records) {
+      return { actions: Object.assign({}, ...Object.values(records).map(({ opts }) => opts.actions)) };
+    },
+  });
+  Host.global_ref = {};
+  class Pro extends Host { static is_pro = true; is_pro = true; }
+  const connections = Object.assign(new class Connections {}, plugins['smart-connections']);
+  const lookup = Object.assign(new class Lookup {}, plugins['smart-lookup']);
+  Host.prototype.on_layout_ready = () => {};
+  const first = Host.create(connections, env.smart_env_configs['smart-connections'].opts);
+  Host.create(lookup, env.smart_env_configs['smart-lookup'].opts);
+  const later = Object.assign(new class Context {}, plugins['smart-context']);
+  const pending = Pro.create(later, env.smart_env_configs['smart-context'].opts);
+  assert.deepEqual(listeners, {});
+  const winner = await pending;
+  layout();
+  assert.equal((await first).state, 'superceded');
+  assert.equal(winner.state, 'init');
+  assert.equal(winner._load_promise, null);
+  assert.equal(connections.env, winner);
+  assert.deepEqual(listeners, {});
+  Object.defineProperty(winner, 'events', { value: { on() {} } });
+  winner.run_load = async () => {};
+  winner.after_load = async () => {};
+  await winner.load();
+  assert.deepEqual(Object.keys(listeners).sort(), ['editor-menu', 'file-menu', 'files-menu', 'link-menu']);
+  for (const handlers of Object.values(listeners)) assert.equal(handlers.length, 1);
+});
+
