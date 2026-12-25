@@ -106,3 +106,6 @@ Moved multi-env handling from jsbrains to obsidian-smart-env
 
 
 Add icons to commands for browsing smart plugins, opening status view, and release notes; enhance command validation
+
+
+Refactor command normalization by removing direct_callback handling; add icon to command registration tests
