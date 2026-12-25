@@ -115,3 +115,6 @@ Add smart plugins icon to commands and menus; update icon references
 
 
 Add icon to Smart Plugins modal title; update styles for title icon
+
+
+Improved: deferred load environment mobile notification now mutable
