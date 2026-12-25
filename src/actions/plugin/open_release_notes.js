@@ -14,6 +14,7 @@ export const commands = {
   'release-notes': {
     before_load: true,
     name: 'Open: Release Notes',
+    icon: 'file-text',
 
     register_when({ plugin }) {
       const has_release_notes_view = !!plugin.ReleaseNotesView;

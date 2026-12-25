@@ -16,6 +16,7 @@ export const commands = {
   'env-status-view': {
     before_load: true,
     name: 'Open Environment Status View',
+    icon: 'gauge',
 
     register_when({ plugin, env }) {
       return plugin === env.main;

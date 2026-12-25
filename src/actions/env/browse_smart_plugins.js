@@ -16,6 +16,7 @@ export function env_browse_smart_plugins(params = {}) {
 export const commands = {
   'browse-smart-plugins': {
     name: 'Browse Smart Plugins',
+    icon: 'package', // TODO: replace with new Smart Plugins icon
 
     register_when({ plugin, env }) {
       return plugin === env.main;
