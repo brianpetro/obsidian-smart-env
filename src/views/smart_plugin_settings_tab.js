@@ -40,7 +40,7 @@ export class SmartPluginSettingsTab extends PluginSettingTab {
       });
       return;
     }
-    // Connect Pro, Templates and older hosts still require the full-load path.
+    // Templates and older hosts still require the full-load path.
     const early = this.constructor.settings_after_init && typeof env?.init === 'function';
     if (!early && env?.state !== 'loaded') {
       if (!(await render_pre_env_load(this)) || !current()) return;
