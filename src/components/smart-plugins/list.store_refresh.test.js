@@ -94,9 +94,8 @@ function load_component(params = {}) {
     URL,
     TextDecoder,
     TextEncoder,
-    MarkdownRenderer: {
-      async render() {},
-    },
+    MarkdownRenderer: params.MarkdownRenderer || { async render() {} },
+    reconcile_pending_installs: params.reconcile_pending_installs,
     convert_to_time_ago() {
       return 'ago';
     },
@@ -341,14 +340,18 @@ test('Equal Store records use the newer environment in either load order', (t) =
   }
 });
 
-test('Classic rows keep the installed build, the lock and the settings action on the correct track', (t) => {
-  const { PluginListItem, get_benefit_item } = load_component();
+function load_row(MarkdownRenderer) {
   const source = fs.readFileSync(new URL('./list_item.js', import.meta.url), 'utf8')
     .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];\s*/gm, '')
     .replace(/\bexport\s+(?=(?:async\s+)?function)/g, '');
-  const { build_html, render_controls } = vm.runInNewContext(
-    source + '\n;({ build_html, render_controls })', { escape_html, ...state }
+  return vm.runInNewContext(
+    source + '\n;({ build_html, render_controls, render })', { escape_html, ...state, MarkdownRenderer, URL, console }
   );
+}
+
+test('Classic rows keep the installed build, the lock and the settings action on the correct track', (t) => {
+  const { PluginListItem, get_benefit_item } = load_component();
+  const { build_html, render_controls } = load_row();
   const view = { create_doc_fragment(html) {
     return { firstElementChild: { ...create_element(), html } };
   } };
@@ -398,4 +401,161 @@ test('Classic rows keep the installed build, the lock and the settings action on
   t.false(build_html(pro).includes('v4.7.2'));
   t.false(build_html(pro).includes('data-icon-name="lock"'));
   t.is((controls(pro).match(/data-control-type="toggle"/g) || []).length, 1);
+});
+
+function render_store({ markdown, fetch, reconcile, signal, onboarding, active }) {
+  const handlers = new Map();
+  const login = [];
+  const app = { plugins: { enabledPlugins: new Set(), manifests: {}, plugins: {} } };
+  if (active) {
+    app.plugins.enabledPlugins.add(active.manifest.id);
+    app.plugins.manifests[active.manifest.id] = active.manifest;
+    app.plugins.plugins[active.manifest.id] = active;
+  }
+  const MarkdownRenderer = { render: (app, text, el) => markdown(text, el) };
+  const { render } = load_row(MarkdownRenderer);
+  const view = {
+    empty(el) { el.children = []; el.textContent = ''; },
+    create_doc_fragment(html) {
+      const el = create_element();
+      el.html = html;
+      if (html.includes('smart-plugins-item-title')) {
+        el.set_selector('.pro-plugins-list-item', el);
+        for (const selector of ['.smart-plugins-item-title', '.smart-plugins-item-description', '.smart-plugins-details', '.setting-item-control']) {
+          el.set_selector(selector, create_element());
+        }
+      } else if (html.includes('setting-items')) el.set_selector('.setting-items', create_element());
+      return { firstElementChild: el };
+    },
+  };
+  const env = {
+    plugin: { app }, obsidian_app: app, plugin_states: {}, pending_plugin_installs: reconcile && {},
+    smart_env_configs: active && { connections: { main: active } },
+    events: { emit() {}, on(key, fn) { handlers.set(key, fn); return () => handlers.delete(key); } },
+    smart_components: {
+      async render_component(key, scope, params) {
+        if (key === 'smart_plugins_list_item') return render.call(view, scope, params);
+        if (key === 'smart_plugins_login') login.push(params.auth_state);
+        if (key === 'smart_plugins_onboarding' && onboarding) return onboarding;
+        return create_element();
+      },
+    },
+  };
+  const { post_process } = load_component({
+    MarkdownRenderer, token: 'test-token', reconcile_pending_installs: reconcile,
+    fetch_server_plugin_list: fetch || (async () => ({ list: [], status: 200 })),
+  });
+  const container = create_store_container();
+  const ready = post_process.call(view, env, container, { signal });
+  return {
+    ready, login, rows: () => container.querySelector('.smart-plugins-official-list').children,
+    refresh: () => handlers.get('smart_plugins:store_refresh')(),
+    message: container.querySelector('.smart-plugins-server-message'),
+  };
+}
+
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test('Store publishes controls and later rows while descriptions and onboarding are pending', async t => {
+  const held = Promise.withResolvers();
+  const onboarding = Promise.withResolvers();
+  const install = Promise.withResolvers();
+  const descriptions = [];
+  const store = render_store({
+    markdown(text, el) {
+      descriptions.push({ text, el });
+      if (descriptions.length === 1) return held.promise;
+    },
+    onboarding: onboarding.promise,
+    reconcile: () => install.promise,
+  });
+  await tick();
+  t.is(store.rows().length, 0);
+  install.resolve(false);
+  await tick();
+  t.true(store.rows().length > 1);
+  const first = store.rows()[0];
+  t.is(first.querySelector('.smart-plugins-item-title').get_event_listeners('click').length, 1);
+  t.true(first.querySelector('.setting-item-control').children[0].html.includes('data-action="install"'));
+  t.true(descriptions.length > 1);
+  held.reject(Error('Markdown unavailable'));
+  onboarding.resolve(create_element());
+  await store.ready;
+  await tick();
+  t.is(store.rows()[0], first);
+  t.is(descriptions[0].el.textContent, descriptions[0].text);
+});
+
+test('a rejected account warning keeps its text, invalid login and guest catalog', async t => {
+  const tokens = [];
+  const store = render_store({
+    async fetch(token) {
+      tokens.push(token);
+      return token ? { status: 401, message: 'Expired' } : { status: 200, list: [] };
+    },
+    async markdown(text) {
+      if (text.includes('Expired')) throw Error('Markdown unavailable');
+    },
+  });
+  await store.ready;
+  t.deepEqual(tokens, ['test-token', '']);
+  t.deepEqual(store.login, ['checking', 'invalid']);
+  t.true(store.rows().length > 1);
+  t.is(store.message.attributes['data-callout'], 'warning');
+  t.true(store.message.querySelector('.callout-content').textContent.includes('Log out and log in again.'));
+});
+
+for (const change of ['refresh', 'close']) {
+  test('late Store Markdown cannot commit after ' + change, async t => {
+    const held = Promise.withResolvers();
+    const controller = new AbortController();
+    let request = 0;
+    const store = render_store({
+      signal: controller.signal,
+      async fetch() { return { status: 200, message: ++request === 1 ? 'First message' : 'New message', list: [] }; },
+      async markdown(text, el) {
+        if (text === 'First message') await held.promise;
+        el.textContent = text;
+      },
+    });
+    await tick();
+    t.true(store.rows().length > 1);
+    const message = store.message.querySelector('.callout-content');
+    if (change === 'refresh') await store.refresh();
+    else controller.abort();
+    const row = store.rows()[0];
+    held.resolve();
+    await store.ready;
+    await tick();
+    t.is(store.rows()[0], row);
+    if (change === 'refresh') t.is(message.children[0].textContent, 'New message');
+    else t.is(message.children.length, 0);
+  });
+}
+
+test('registered plugins keep their settings action and description links while the index is deferred', async t => {
+  const active = { manifest: { id: 'smart-connections', name: 'Smart Connections', version: '1.0.0' } };
+  const link = Object.assign(create_element(), { href: 'https://example.org/help' });
+  const held = Promise.withResolvers();
+  let first;
+  const store = render_store({
+    active,
+    async markdown(text, el) {
+      if (first) return;
+      first = el;
+      await held.promise;
+      el.querySelectorAll = selector => selector === 'a' ? [link] : [];
+    },
+  });
+  await tick();
+  const row = store.rows()[0];
+  const html = row.querySelector('.setting-item-control').children[0].html;
+  t.true(html.includes('data-action="open_settings"'));
+  t.false(html.includes('data-action="restart_obsidian"'));
+  held.resolve();
+  await store.ready;
+  await tick();
+  t.is(store.rows()[0], row);
+  t.is(link.attributes.target, '_external');
+  t.is(new URL(link.href).searchParams.get('utm_source'), 'plugin_list_description');
 });

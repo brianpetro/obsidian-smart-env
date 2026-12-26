@@ -85,24 +85,23 @@ export async function render(item, params = {}) {
   const html = build_html(item, params, state);
   const frag = this.create_doc_fragment(html);
   const container = frag.firstElementChild;
-  return post_process.call(this, item, container, params, state);
+  post_process.call(this, item, container, params, state);
+  return container;
 }
 
 /**
  * @param {import('./list').PluginListItem} item
  */
-export async function post_process(item, container, params = {}, state = item.computed_state) {
+export function post_process(item, container, params = {}, state = item.computed_state) {
   const row = item.has_group_ui ? container.querySelector('.pro-plugins-list-item') : container;
   const { item_type } = state.row;
   for (const icon of row.querySelectorAll('[data-icon-name]')) {
     setIcon(icon, icon.getAttribute('data-icon-name'));
   }
-  const description = row.querySelector('.smart-plugins-item-description');
-  await render_description.call(this, item, description, item.get_track_description(item_type), params);
 
   const title = row.querySelector('.smart-plugins-item-title');
   const details = row.querySelector('.smart-plugins-details');
-  title.addEventListener('click', async () => {
+  title.addEventListener('click', () => {
     details.hidden = !details.hidden;
     title.setAttribute('aria-expanded', String(!details.hidden));
     if (details.hidden || details.hasChildNodes()) return;
@@ -115,7 +114,7 @@ export async function post_process(item, container, params = {}, state = item.co
         ? 'Included with Pro' : entry.get_track_meta_text(type);
       details.createDiv({ cls: 'smart-plugins-detail-meta', text: [label, meta].filter(Boolean).join(' · ') });
       if (type !== item_type) {
-        await render_description.call(this, entry, details.createDiv({ cls: 'markdown-rendered' }),
+        render_description.call(this, entry, details.createDiv({ cls: 'markdown-rendered' }),
           entry.get_track_description(type), params);
       }
     }
@@ -123,6 +122,10 @@ export async function post_process(item, container, params = {}, state = item.co
 
   const controls = row.querySelector('.setting-item-control');
   controls.appendChild(render_controls.call(this, item, { ...params, item_type }, state));
+
+  // Only this row owns its description. Other rows need not wait for Markdown.
+  const description = row.querySelector('.smart-plugins-item-description');
+  render_description.call(this, item, description, item.get_track_description(item_type), params);
   return container;
 }
 
@@ -135,7 +138,13 @@ async function render_description(item, container, markdown = '', params = {}) {
 
   const app = params.app || item.app || item.env?.obsidian_app || window.app;
   const component = item.env?.main || item.env?.plugin || null;
-  await MarkdownRenderer.render(app, safe_markdown, container, '', component);
+  try {
+    await MarkdownRenderer.render(app, safe_markdown, container, '', component);
+  } catch (error) {
+    container.textContent = safe_markdown;
+    console.error('[smart-plugins:list] Could not format description:', error);
+    return;
+  }
   container.querySelectorAll('a').forEach((a) => {
     a.setAttribute('target', '_external');
     // if no utm_source param, add one for tracking

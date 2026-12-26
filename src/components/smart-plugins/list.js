@@ -258,20 +258,23 @@ export async function post_process(env, container, params = {}) {
     if (onboarding_el) onboarding_container.appendChild(onboarding_el);
   };
   const render_server_message = async (message, warning, is_current) => {
-    const staging = this.create_doc_fragment('<div></div>').firstElementChild;
-    if (message) {
-      await MarkdownRenderer.render(app, message, staging, '', plugin);
-      staging.querySelectorAll('a').forEach(link => link.setAttribute('target', '_external'));
-    }
     if (!is_current()) return;
     if (server_message_el?.style) server_message_el.style.display = message ? '' : 'none';
     server_message_el?.setAttribute?.('data-callout', warning ? 'warning' : 'note');
     if (server_message_title_el) server_message_title_el.textContent = warning ? 'Account message' : 'Store message';
-    if (server_message_content_el) {
-      this.empty(server_message_content_el);
-      if (message) server_message_content_el.appendChild(staging);
-    }
     if (server_message_icon_el) setIcon(server_message_icon_el, warning ? 'alert-triangle' : 'info');
+    if (!server_message_content_el) return;
+
+    // Show account warnings immediately, even when Markdown is slow or unavailable.
+    this.empty(server_message_content_el);
+    if (!message) return;
+    server_message_content_el.textContent = message;
+    const staging = this.create_doc_fragment('<div></div>').firstElementChild;
+    await MarkdownRenderer.render(app, message, staging, '', plugin);
+    if (!is_current() || server_message_el.style.display === 'none') return;
+    staging.querySelectorAll('a').forEach(link => link.setAttribute('target', '_external'));
+    this.empty(server_message_content_el);
+    server_message_content_el.appendChild(staging);
   };
   const render_plugin_items = async (plugin_items, current, benefit_item) => {
     const rows = [];
@@ -356,7 +359,7 @@ export async function post_process(env, container, params = {}) {
     const experimental = await render_plugin_items(experimental_items, current, benefit_item);
     if (!current() || !is_current()) return;
 
-    // Discovery can change while descriptions render. Do not mount a control
+    // Discovery can change while rows render. Do not mount a control
     // whose installation facts disagree with the row it belongs to.
     const stale = item => !item.selection_current() || (item.pro_companion && !item.pro_companion.selection_current());
     if (official_items.some(stale) || experimental_items.some(stale)) return;
@@ -434,13 +437,12 @@ export async function post_process(env, container, params = {}) {
         sub_exp: result.sub_exp,
       }, is_current);
       if (!is_current()) return;
-      await render_onboarding(is_current);
-      if (!is_current()) return;
-      await render_server_message(
+      render_onboarding(is_current).catch(console.error);
+      render_server_message(
         result.rejected ? build_invalid_credentials_message(result.message) : result.message,
         result.rejected,
         is_current,
-      );
+      ).catch(console.error);
       if (!is_current()) return;
       painted = true;
       await repaint(result, is_current);
