@@ -134,3 +134,8 @@ Improved: modal loading checks to ensure event logs are ready before opening not
 
 
 Improved: smart secrets initialization and plugin browsing for better UX during deferred load
+
+
+- Access Browse Smart Plugins and Environment Status directly from the status bar context menu before loading the environment.
+- Configure notifications and source re-import timing without loading the vault index.
+- Settings automatically expand as additional functionality becomes available, with improved error recovery and independent rendering.
