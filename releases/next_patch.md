@@ -125,3 +125,6 @@ Improved: deferred load environment mobile notification now mutable
 - Improved compatibility between plugins running different SmartEnv versions.
 - Fixed a mixed-version startup issue that could leave the source index empty after a plugin was disabled.
 - Preserved existing component settings and legacy data without requiring migration.
+
+
+Improved error handling and loading state management across components
