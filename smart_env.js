@@ -111,6 +111,8 @@ export class SmartEnv extends BaseSmartEnv {
 
     env_config.version = this.version;
     const opts = merge_env_config(env_config, default_config);
+    // A legacy host can outlive its only provider before layout. Current hosts filter this key.
+    (opts.collections ??= {}).smart_components ??= { class: LegacyComponentFallback };
     opts.env_path = ''; // scope handled by Obsidian FS methods
     let env = existing_env;
     if (!env || prefer_runtime(this, env)) {
@@ -188,15 +190,16 @@ export class SmartEnv extends BaseSmartEnv {
   // A dormant host may be replaced. Once initialization starts, even an older
   // bundle must see the shared registration lock before the first await.
   close_registration() {
-    if (this.global_ref.smart_env !== this
-      || Object.getOwnPropertyDescriptor(this.global_ref, 'smart_env')?.configurable === false) return;
-    Object.defineProperty(this.global_ref, 'smart_env', {
-      get: () => this,
-      set: () => this.handle_env_load_attempt_after_loaded(),
-      configurable: false,
-    });
+    if (this.global_ref.smart_env !== this) return;
+    if (Object.getOwnPropertyDescriptor(this.global_ref, 'smart_env')?.configurable !== false) {
+      Object.defineProperty(this.global_ref, 'smart_env', {
+        get: () => this,
+        set: () => this.handle_env_load_attempt_after_loaded(),
+        configurable: false,
+      });
+    }
 
-    // Capture the complete session config before initialization can yield.
+    // A prior build may have failed after sealing the global. Capture before yielding on retry.
     void this.config;
   }
 
@@ -713,6 +716,12 @@ export class SmartEnv extends BaseSmartEnv {
     }
     if (!this.defer_loading) await new Promise((r) => setTimeout(r, 3000)); // wait 3 seconds for other processes to finish
     await this.wait_for_obsidian_sync();
+
+    // A surviving older bundle may still rely on host inventory. Before the Obsidian
+    // override, init_fs and init_items came from the same base prototype, even in Pro.
+    let sources = this.smart_sources;
+    while (sources && !Object.hasOwn(sources, 'init_fs')) sources = Object.getPrototypeOf(sources);
+    if (sources && Object.hasOwn(sources, 'init_items')) await this.fs.load_files();
   }
 
   async wait_for_obsidian_sync() {
@@ -916,6 +925,19 @@ async function wait_for_host(Env, main) {
 function prefer_runtime(candidate, current) {
   if (Boolean(candidate.is_pro) !== Boolean(current.is_pro)) return Boolean(candidate.is_pro);
   return compare_versions(candidate.version, current.constructor.version) > 0;
+}
+
+// Leave this unversioned so a legacy host prefers its own versioned collection.
+// Older hosts call init again after owner changes and mark queues loaded on completion.
+class LegacyComponentFallback {
+  static init(env) {
+    env.smart_components = new this(env);
+  }
+  constructor(env) {
+    this.render_component = BaseSmartEnv.prototype.render_component.bind(env);
+  }
+  init() {}
+  process_load_queue() {}
 }
 
 function invalidate_plugin_config(env) {

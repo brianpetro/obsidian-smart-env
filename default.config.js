@@ -20,8 +20,6 @@ import smart_block from "smart-blocks/smart_block.js";
 import smart_source from "smart-sources/smart_source.js";
 import { parse_blocks } from "smart-blocks/content_parsers/parse_blocks.js";
 import { merge_env_config } from 'smart-environment/utils/merge_env_config.js';
-// smart components
-import smart_components from 'smart-components';
 import context_items from 'smart-contexts/context_items.js';
 import event_logs from './src/collections/event_logs.js';
 // base context UX
@@ -52,7 +50,6 @@ const smart_env_config = {
   collections: {
     context_items,
     event_logs,
-    smart_components,
     smart_sources: {
       collection_key: 'smart_sources',
       class: SmartSources,
