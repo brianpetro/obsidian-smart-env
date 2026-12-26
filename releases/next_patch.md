@@ -128,3 +128,6 @@ Improved: deferred load environment mobile notification now mutable
 
 
 Improved error handling and loading state management across components
+
+
+Improved: modal loading checks to ensure event logs are ready before opening notifications and milestones modals
