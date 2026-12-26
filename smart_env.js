@@ -745,18 +745,23 @@ export class SmartEnv extends BaseSmartEnv {
   }
 
   open_notifications_feed_modal(params = {}) {
+    // The renderer is available immediately, but saved notification history arrives during init().
+    if (this.collections.event_logs !== 'loaded') return this.open_env_status_view();
     const NotificationsModalClass = this.config.modals.notifications_feed_modal.class;
     const modal = new NotificationsModalClass(this.obsidian_app, this, params);
     modal.open();
   }
 
   open_milestones_modal() {
+    if (this.collections.event_logs !== 'loaded') return this.open_env_status_view();
     const MilestonesModalClass = this.config.modals.milestones_modal.class;
     const modal = new MilestonesModalClass(this.obsidian_app, this);
     modal.open();
   }
 
   browse_smart_plugins(event_source = '') {
+    // Direct events bypass the Browse command's load check. OAuth and plugin states are not ready yet.
+    if (this.state !== 'loaded') return this.open_env_status_view();
     if (document.querySelector('.smart-env-pro-plugins-modal')) return;
     const BrowseSmartPluginsClass = this.config?.modals?.browse_plugins_modal?.class;
     if (typeof BrowseSmartPluginsClass !== 'function') return;
