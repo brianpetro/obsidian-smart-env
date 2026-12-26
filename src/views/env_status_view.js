@@ -80,6 +80,7 @@ export class EnvStatusView extends SmartItemView {
     if (this._env_status_renderer_upgrade_interval) return;
 
     this._env_status_renderer_upgrade_interval = setInterval(() => {
+      if (this.env?.state === 'load_error') return this.stop_renderer_upgrade_polling();
       if (!can_render_via_smart_components(this.env)) return;
       if (this._active_renderer_key === 'smart_components') {
         this.stop_renderer_upgrade_polling();

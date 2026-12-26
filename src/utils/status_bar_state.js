@@ -252,7 +252,7 @@ function get_collection_loading_state(env) {
  *
  * @param {import('../../smart_env.js').SmartEnv} env
  * @returns {{
- *   kind: 'exporting'|'embed_active'|'embed_paused'|'importing'|'reimporting'|'loading'|'reimport_queued'|'ready'|'not_loaded',
+ *   kind: 'exporting'|'embed_active'|'embed_paused'|'importing'|'reimporting'|'loading'|'load_error'|'reimport_queued'|'ready'|'not_loaded',
  *   message: string,
  *   title: string,
  *   click_action: string,
@@ -268,6 +268,25 @@ function get_collection_loading_state(env) {
  * }}
  */
 export function get_env_activity_state(env) {
+  // A rejected load can leave progress and queued work on partial collections.
+  if (env?.state === 'load_error') {
+    return {
+      kind: 'load_error',
+      message: 'Smart Env load failed',
+      title: 'Smart Environment failed to load. Restart Obsidian to try again.',
+      click_action: 'context_menu',
+      indicator_level: 'error',
+      progress_value: null,
+      progress_total: null,
+      progress_pct: null,
+      view_title: 'Smart Environment failed to load',
+      view_status: '',
+      view_summary: 'Restart Obsidian to try again.',
+      view_details: [],
+      view_actions: [],
+    };
+  }
+
   const export_progress = get_export_progress_state(env);
   const import_progress = get_import_progress_state(env);
   const embed_progress = get_embed_progress_state(env);
@@ -495,6 +514,7 @@ export function get_env_activity_state(env) {
  */
 export function should_poll_env_activity(env) {
   const activity_state = get_env_activity_state(env);
+  if (activity_state.kind === 'load_error') return false;
   if (get_status_bar_notice_preview(env?.event_logs)) return true;
   // Hosts predating init() can start a mobile load without emitting a loading event.
   if (activity_state.kind === 'not_loaded') return env?.state === 'init' && !env.init;
@@ -518,8 +538,9 @@ export function get_status_bar_state(env) {
   const notification_count = get_notification_event_count(env?.event_logs);
   const notification_indicator_level = get_notification_indicator_level(env?.event_logs);
   const activity_state = get_env_activity_state(env);
-  const embed_queue_count = get_reimport_queue_count(env);
-  const status_bar_notice_preview = get_status_bar_notice_preview(env?.event_logs);
+  const failed = activity_state.kind === 'load_error';
+  const embed_queue_count = failed ? 0 : get_reimport_queue_count(env);
+  const status_bar_notice_preview = failed ? null : get_status_bar_notice_preview(env?.event_logs);
   const can_show_notice_preview = Boolean(status_bar_notice_preview)
     && !['exporting', 'embed_active', 'embed_paused', 'importing', 'reimporting', 'loading'].includes(activity_state.kind)
   ;

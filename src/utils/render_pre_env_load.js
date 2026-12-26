@@ -1,9 +1,11 @@
 import { Platform } from 'obsidian';
 
-export function render_pre_env_load(scope) {
+/** Keep settings passive and expose controls only after a successful full load. */
+export async function render_pre_env_load(scope) {
   const container = scope.containerEl;
   const env = scope.env;
-  if (env.state !== 'loaded') {
+  if (env?.state === 'loaded') return true;
+  if (env?.state === 'init' || env?.state === 'loading') {
     if (env.state === 'loading') {
       container.createEl('p', { text: 'Smart Environment is loading…' });
       // button to open show env status view
@@ -31,5 +33,16 @@ export function render_pre_env_load(scope) {
         }
       });
     }
+    try {
+      await env.constructor.wait_for({ loaded: true });
+      if (scope.env?.state === 'loaded') return true;
+    } catch (error) {
+      console.error('Error waiting for Smart Environment settings:', error);
+    }
   }
+
+  // A failed full load is cached until restart. Background init failures remain retryable.
+  container.empty();
+  container.createEl('p', { text: 'Smart Environment failed to load. Restart Obsidian to try again.' });
+  return false;
 }

@@ -30,10 +30,7 @@ export class SmartEnvSettingTab extends PluginSettingTab {
 
   async render() {
     this.containerEl.empty();
-    if(!this.env || ['init', 'loading'].includes(this.env.state)) {
-      render_pre_env_load(this);
-      await this.env.constructor.wait_for({ loaded: true });
-    }
+    if (!(await render_pre_env_load(this))) return;
     // this.smart_view.apply_style_sheet(styles); // moved to constructor
     this.containerEl.empty();
     if (Object.values(this.env.plugin_states).some(state => state === 'deferred')) {

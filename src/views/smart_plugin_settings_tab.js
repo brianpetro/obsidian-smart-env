@@ -28,10 +28,7 @@ export class SmartPluginSettingsTab extends PluginSettingTab {
 
   async render() {
     this.containerEl.empty();
-    if(!this.env || ['init', 'loading'].includes(this.env.state)) {
-      render_pre_env_load(this);
-      await this.env.constructor.wait_for({ loaded: true });
-    }
+    if (!(await render_pre_env_load(this))) return;
     if (this.env.plugin_states?.[ this.plugin?.manifest?.id ] === 'deferred') {
       this.containerEl.createDiv({ text: 'Restart Obsidian to load this plugin into the Smart Environment.' });
       const button = this.containerEl.createEl('button', { text: 'Restart Obsidian' });
