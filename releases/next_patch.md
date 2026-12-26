@@ -139,3 +139,8 @@ Improved: smart secrets initialization and plugin browsing for better UX during 
 - Access Browse Smart Plugins and Environment Status directly from the status bar context menu before loading the environment.
 - Configure notifications and source re-import timing without loading the vault index.
 - Settings automatically expand as additional functionality becomes available, with improved error recovery and independent rendering.
+
+
+- Browse Smart Plugins becomes interactive sooner, without waiting for plugin descriptions to finish rendering.
+- Slow or failed Markdown rendering no longer prevents other plugins and their controls from appearing.
+- Improved reliability when refreshing or closing the plugin browser during rendering.
