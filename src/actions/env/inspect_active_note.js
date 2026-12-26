@@ -42,6 +42,9 @@ export function env_inspect_active_note() {
 
 export const menus = {
   'env:status_bar_menu': {
+    when() {
+      return this.env.state === 'loaded';
+    },
     title: 'Inspect active note',
     icon: 'search',
     order: 10,

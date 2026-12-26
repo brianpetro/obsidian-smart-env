@@ -17,7 +17,8 @@ test.serial('Status bar opens the Pro page without referral rewards for either a
       target: '_external',
     })));
     const menu = menus['env:status_bar_menu'];
-    t.is(menu.title.call({ scope: { is_pro: true } }), 'Explore Pro plugins');
+    t.false(menu.when.call({ scope: { is_pro: true } }));
+    t.true(menu.when.call({ scope: { is_pro: false } }));
     t.is(menu.title.call({ scope: { is_pro: false } }), 'Start 14-day Pro trial');
   } finally {
     if (original_window === undefined) delete globalThis.window;

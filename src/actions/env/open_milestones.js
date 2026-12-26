@@ -12,6 +12,9 @@ export function env_open_milestones() {
 
 export const menus = {
   'env:status_bar_menu': {
+    when() {
+      return this.env.state !== 'load_error' && this.env.collections.event_logs === 'loaded';
+    },
     title: 'Milestones',
     icon: 'flag',
     order: 40,

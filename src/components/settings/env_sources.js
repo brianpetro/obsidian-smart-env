@@ -13,26 +13,26 @@ export async function render(env, opts = {}) {
   const html = await build_html.call(this, env, opts);
   const frag = this.create_doc_fragment(html);
   const container = frag.firstElementChild;
-  post_process.call(this, env, container, opts);
+  post_process.call(this, env, container, opts).catch(console.error);
   return container;
 }
 
 export async function post_process(env, container, opts = {}) {
+  const { loaded = env.state === 'loaded', actions_only, preferences, extra_exclusions } = opts;
   const settings_config = {
-    re_import_wait_time,
-    folder_exclusions,
-    view_exclusions,
-    re_import_sources,
+    ...(!actions_only && { re_import_wait_time, ...preferences }),
+    ...(loaded && { folder_exclusions, ...extra_exclusions, view_exclusions, re_import_sources }),
   };
   render_settings_config(settings_config, env, container, {
-    default_group_name: 'Sources',
-    heading_btn: {
+    default_group_name: actions_only ? 'Source data' : 'Sources',
+    heading_btn: !actions_only && {
       btn_icon: 'help-circle',
       callback: () => {
         window.open('https://smartconnections.app/smart-environment/settings/?utm_source=source-settings', '_external');
       },
     },
   });
+  if (!loaded) return container;
   const disposers = [];
   disposers.push(env.events?.on('model:changed', highlight_reset_data(env, container)));
   this.attach_disposer(container, disposers);

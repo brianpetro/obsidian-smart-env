@@ -23,7 +23,7 @@ export async function render(env, params = {}) {
   const html = await build_html.call(this, env, params);
   const frag = this.create_doc_fragment(html);
   const container = frag.firstElementChild;
-  post_process.call(this, env, container, params);
+  post_process.call(this, env, container, params).catch(console.error);
   return container;
 }
 
@@ -35,8 +35,21 @@ export async function post_process(env, container, opts = {}) {
   const sources_container = container.querySelector('.sources-container');
   const notifications_container = container.querySelector('.notifications-container');
 
-  render_if_available.call(this, 'settings_env_sources', env, sources_container);
-  render_if_available.call(this, 'settings_env_models', env, models_container);
+  // Independent sections can finish in any order. Reserve each source mount up front.
+  const render_sources = (opts) => render_if_available('settings_env_sources', env, sources_container.createDiv(), opts).catch(console.error);
+  const render_models = () => render_if_available('settings_env_models', env, models_container).catch(console.error);
+  const loaded = env.state === 'loaded';
+  render_sources({ loaded });
+
+  // Reading the default model can create and save records. Wait before rendering the editor.
+  if (loaded) render_models();
+  else opts.render_after_load(models_container,
+    'Load Smart Environment to manage models and exclusions or to reset data.',
+    () => {
+      render_sources({ loaded: true, actions_only: true });
+      render_models();
+    }
+  );
 
   render_settings_config(
     env.event_logs.settings_config,
@@ -46,17 +59,11 @@ export async function post_process(env, container, opts = {}) {
       default_group_name: 'Notifications',
     }
   );
-
   return container;
 }
 
-function render_if_available(component_key, env, container) {
-  if (env.config.components[component_key]) {
-    const placeholder = this.create_doc_fragment(`<div data-component="${component_key}"></div>`).firstElementChild;
-    container.appendChild(placeholder);
-    env.smart_components.render_component(component_key, env).then((comp_el) => {
-      this.empty(placeholder);
-      placeholder.appendChild(comp_el);
-    });
-  }
+async function render_if_available(component_key, env, container, opts) {
+  if (!env.config.components[component_key]) return;
+  const el = await env.smart_components.render_component(component_key, env, opts);
+  container.appendChild(el);
 }

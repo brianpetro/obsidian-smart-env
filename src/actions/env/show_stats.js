@@ -30,6 +30,9 @@ export function env_show_stats() {
 
 export const menus = {
   'env:status_bar_menu': {
+    when() {
+      return this.env.state === 'loaded';
+    },
     title: 'Show stats',
     icon: 'chart-pie',
     order: 20,

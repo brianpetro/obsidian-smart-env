@@ -12,6 +12,9 @@ export function env_open_notifications() {
 
 export const menus = {
   'env:status_bar_menu': {
+    when() {
+      return this.env.state !== 'load_error' && this.env.collections.event_logs === 'loaded';
+    },
     title: 'Notifications',
     icon: 'bell',
     order: 50,

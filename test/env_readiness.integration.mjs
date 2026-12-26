@@ -3,6 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { SmartSettings } from '../../jsbrains/smart-settings/smart_settings.js';
+import { get_by_path } from '../../jsbrains/smart-utils/get_by_path.js';
+import { set_by_path } from '../../jsbrains/smart-utils/set_by_path.js';
 import * as levels from '../../jsbrains/smart-events/event_level_utils.js';
 import { SmartEvents } from '../../jsbrains/smart-events/smart_events.js';
 import * as action_entry from '../../jsbrains/smart-environment/utils/action_entry.js';
@@ -19,7 +22,7 @@ function load_module(path, names, globals = {}) {
   return runInNewContext(source + '\n({' + names.join(', ') + '})', globals, { filename: path });
 }
 
-const { SmartEnv: BaseSmartEnv } = load_module('../../jsbrains/smart-environment/smart_env.js', ['SmartEnv'], { pkg: {}, SmartEvents });
+const { SmartEnv: BaseSmartEnv } = load_module('../../jsbrains/smart-environment/smart_env.js', ['SmartEnv'], { pkg: {}, SmartEvents, is_legacy_component_collection: () => false });
 const legacy = new Map();
 const { is_current_plugin_env } = load_module('../src/utils/smart_plugins_state.js', ['is_current_plugin_env']);
 const oauth = load_module('../utils/sc_oauth.js', [
@@ -50,10 +53,13 @@ const store_setting = load_module('../src/utils/render_plugin_store_setting.js',
     }
   },
 });
-const settings = load_module('../src/utils/render_pre_env_load.js', ['render_pre_env_load'], { Platform: {}, ...store_setting });
-const tabs = { ...settings, PluginSettingTab: class {}, render_plugin_store_setting() {} };
-const { SmartEnvSettingTab } = load_module('../src/views/smart_env_settings_tab.js', ['SmartEnvSettingTab'], tabs);
+const Platform = {};
+const settings = load_module('../src/utils/render_pre_env_load.js', [
+  'render_pre_env_load', 'render_load_prompt', 'render_load_error',
+], { Platform, ...store_setting });
+const tabs = { ...settings, ...store_setting, PluginSettingTab: class {}, styles: '' };
 const { SmartPluginSettingsTab } = load_module('../src/views/smart_plugin_settings_tab.js', ['SmartPluginSettingsTab'], tabs);
+const { SmartEnvSettingTab } = load_module('../src/views/smart_env_settings_tab.js', ['SmartEnvSettingTab'], { SmartPluginSettingsTab });
 const notices = load_module('../src/utils/event_logs_utils.js', ['get_native_notice_message', 'get_native_notice_timeout'], { ...levels });
 const { get_env_activity_state, get_status_bar_state, should_poll_env_activity } = load_module(
   '../src/utils/status_bar_state.js', ['get_env_activity_state', 'get_status_bar_state', 'should_poll_env_activity'],
@@ -65,7 +71,10 @@ function create_env() {
   class Host extends SmartEnv {
     static global_ref = {};
     build_config() { return {}; }
-    run_load() { return this.load_collections(); }
+    run_load() {
+      this.events.emit('smart_env:loading');
+      return this.load_collections();
+    }
     async after_load() {}
   }
   const env = Host.global_env = new Host();
@@ -87,12 +96,21 @@ function settings_tab(Tab, env) {
       return { createEl: this.createEl };
     },
   };
-  return Object.assign(Object.create(Tab.prototype), { env, containerEl, children });
+  const tab = Object.assign(Object.create(Tab.prototype), { env, containerEl, children });
+  if (Tab === SmartEnvSettingTab) {
+    tab.prepare_layout = () => {
+      tab.plugin_container = containerEl;
+      tab.pro_plugins_container = containerEl;
+    };
+  }
+  return tab;
 }
 
 for (const Tab of [SmartEnvSettingTab, SmartPluginSettingsTab]) {
   test(Tab.name + ' handles a queue failure while waiting and on reopening', async () => {
     const env = create_env();
+    const init = Promise.withResolvers();
+    env.prepare_data_dir = () => init.promise;
     env.collections.notes = 'init';
     env.notes = { async process_load_queue() { throw new Error('Queue failed'); } };
     const tab = settings_tab(Tab, env);
@@ -101,7 +119,10 @@ for (const Tab of [SmartEnvSettingTab, SmartPluginSettingsTab]) {
     assert.ok(tab.children.some(child => child.tag === 'button'));
     const failure = assert.rejects(env.load(), /Queue failed/);
     const loading = settings_tab(Tab, env);
-    await Promise.all([failure, waiting, loading.render()]);
+    const pending = loading.render();
+    await failure;
+    init.resolve();
+    await Promise.all([waiting, pending]);
     assert.equal(env.state, 'load_error');
     const reopened = settings_tab(Tab, env);
     await reopened.render();
@@ -166,19 +187,84 @@ test('load failure takes priority over partial source progress and notification 
   assert.equal(bar.click_action, 'context_menu');
 });
 
-test('status menu exposes data actions only after successful loading', () => {
-  const calls = [];
-  const env = {
-    main: { registerDomEvent() {} },
-    open_env_status_view() { calls.push('status'); },
-    build_menu(key) { calls.push(key); },
-  };
-  const open = register_status_bar_context_menu(env, {}, { Menu: class {} });
-  for (const state of ['init', 'loading', 'load_error', 'loaded']) {
-    env.state = state;
-    open({ preventDefault() {}, stopPropagation() {} });
+test('status menu keeps Browse available and requires history or full loading only where needed', async () => {
+  const { env, opened } = modal_fixture();
+  const { build_menu } = load_module('../src/utils/menu_actions.js', ['build_menu'], { ...action_entry });
+  Object.defineProperty(env, 'main', { value: { app: env.obsidian_app, registerDomEvent() {} } });
+  Object.defineProperty(env, 'smart_sources', { get() { assert.fail('Unexpected source access'); } });
+  env.build_menu = (...args) => build_menu(env, ...args);
+  env.config.actions = {};
+  for (const name of ['open_status_view', 'inspect_active_note', 'show_stats', 'export_data',
+    'open_milestones', 'open_notifications', 'browse_smart_plugins', 'open_pro_link']) {
+    const key = 'env_' + name;
+    const mod = load_module('../src/actions/env/' + name + '.js', [key, 'menus'], { Modal: class {} });
+    env.config.actions[key] = { action: mod[key], menus: mod.menus };
   }
-  assert.deepEqual(calls, ['status', 'status', 'status', 'env:status_bar_menu']);
+  let items;
+  class Menu {
+    items = [];
+    addItem(configure) {
+      const item = { onClick(fn) { this.click = fn; } };
+      configure(item);
+      this.items.push(item);
+    }
+    showAtPosition() { items = this.items; }
+  }
+  const open = register_status_bar_context_menu(env, {}, { Menu });
+  const event = { preventDefault() {}, stopPropagation() {} };
+  for (const is_pro of [false, true]) {
+    env.is_pro = is_pro;
+    for (const state of ['init', 'loading', 'loaded', 'load_error']) {
+      env.state = state;
+      for (const history of ['init', 'loaded']) {
+        env.collections.event_logs = history;
+        items = null;
+        open(event);
+        if (state === 'load_error') {
+          assert.equal(items, null);
+          assert.deepEqual(opened.splice(0), [['status']]);
+          continue;
+        }
+        const expected = ['env_open_status_view'];
+        if (state === 'loaded') expected.push('env_inspect_active_note', 'env_show_stats', 'env_export_data');
+        if (history === 'loaded') expected.push('env_open_milestones', 'env_open_notifications');
+        expected.push('env_browse_smart_plugins');
+        if (!is_pro) expected.push('env_open_pro_link');
+        assert.deepEqual(items.map(item => item._action_key), expected);
+      }
+    }
+  }
+  assert.equal(env.smart_secrets, undefined);
+  env.state = 'init';
+  open(event);
+  const click = key => items.find(item => item._action_key === key).click();
+  await click('env_open_milestones');
+  await click('env_open_notifications');
+  await click('env_browse_smart_plugins');
+  await tick();
+  assert.deepEqual(opened.map(([key]) => key), ['milestones', 'feed', 'store']);
+  assert.equal(opened[2][1], 'menu:env:status_bar_menu:env_browse_smart_plugins');
+  opened.length = 0;
+  assert.equal(env._load_promise, null);
+  env.state = 'load_error';
+  assert.equal(await click('env_open_notifications'), false);
+  assert.deepEqual(opened, []);
+});
+
+test('idle primary click, Enter and Space still open status directly', () => {
+  const { env, opened } = modal_fixture();
+  const { post_process } = load_module('../src/components/status_bar.js', ['post_process'], {
+    get_env_activity_state, get_status_bar_state, should_poll_env_activity,
+    register_status_bar_context_menu() {},
+    MouseEvent: class { constructor() { assert.fail('Unexpected menu from primary action'); } },
+  });
+  Object.defineProperty(env, 'main', { value: { registerDomEvent() {} } });
+  const container = { addEventListener(key, fn) { this[key] = fn; } };
+  post_process.call({ attach_disposer() {} }, env, container);
+  container.click({});
+  for (const key of ['Enter', ' ']) container.keydown({ key, preventDefault() {} });
+  assert.deepEqual(opened, [['status'], ['status'], ['status']]);
+  assert.equal(env._load_promise, null);
 });
 
 function modal_fixture({ layout_ready = true } = {}) {
@@ -324,6 +410,8 @@ test('a displaced host cannot open the Store after layout', async () => {
 
 test('settings and status offer Browse before loading and keep Stats gated', async () => {
   const { env, opened } = modal_fixture();
+  const init = Promise.withResolvers();
+  env.prepare_data_dir = () => init.promise;
   const tab = settings_tab(SmartEnvSettingTab, env);
   tab.id = 'smart-environment';
   const waiting = tab.render();
@@ -343,6 +431,7 @@ test('settings and status offer Browse before loading and keep Stats gated', asy
   assert.equal(env._load_promise, null);
   env.run_load = async () => { throw new Error('Queue failed'); };
   await assert.rejects(env.load(), /Queue failed/);
+  init.resolve();
   await waiting;
 });
 
@@ -384,4 +473,473 @@ test('checking Browse is passive and invocation opens the Store after layout wit
   assert.equal(env._load_promise, null);
   assert.equal(env._init_promise, undefined);
   assert.deepEqual(opened, [['store', 'command:smart-test:browse-smart-plugins']]);
+});
+
+// Use the real tab, settings components, settings proxy and group renderer with a small Obsidian UI.
+function environment_settings(is_pro = false) {
+  const { env, opened } = modal_fixture();
+  const history = Promise.withResolvers();
+  const effects = [];
+  env.settings = { event_logs: {} };
+  env.smart_settings = { apply_defaults() {} };
+  class Element {
+    children = [];
+    style = {};
+    appendChild(el) { el.parent = this; this.children.push(el); return el; }
+    createDiv() { return this.createEl('div'); }
+    createEl(tag, props = {}) { return this.appendChild(Object.assign(new Element(), { tag }, props)); }
+    empty() { this.children = []; }
+    replaceChildren(...nodes) { this.empty(); nodes.forEach(node => this.appendChild(node)); }
+    remove() { this.parent.children = this.parent.children.filter(node => node !== this); }
+    addEventListener(key, fn) { this[key] = fn; }
+    setText(text) { this.text = text; }
+    addClass() {}
+    setAttribute() {}
+    setAttr() {}
+    all() { return [this, ...this.children.flatMap(child => child.all())]; }
+    querySelector(key) { return this.all().find(el => el.key === key); }
+  }
+  class Setting {
+    constructor(parent) {
+      this.settingEl = parent.createDiv();
+      this.settingEl.createDiv().key = '.setting-item-name';
+    }
+    setName(name) { this.settingEl.name = name; }
+    setClass() {}
+    setDesc() {}
+    addButton(configure) { configure({ setButtonText() {}, onClick: fn => { this.settingEl.click = fn; } }); }
+    addText(configure) {
+      const el = this.settingEl;
+      configure({ inputEl: el, setValue(v) { el.value = v; }, onChange(fn) { el.change = fn; } });
+    }
+    addToggle(configure) { this.addText(configure); }
+  }
+  const groups = load_module('../src/utils/settings_config_utils.js', ['build_settings_group_map', 'resolve_group_settings_config']);
+  const renderer = load_module('../src/utils/render_settings_config.js', ['render_settings_config'], {
+    ...groups, Setting, get_by_path, set_by_path, setIcon() {}, document: { createElement: () => new Element() },
+  });
+  const core = load_module('../src/components/settings/env_sources.js', [
+    'render', 'post_process',
+  ], renderer);
+  const sources = is_pro
+    ? load_module('../../obsidian-smart-env-pro/src/components/settings/env_sources.js', ['render'], { render_sources: core.post_process })
+    : core;
+  const panel = load_module('../src/components/settings/smart_env.js', ['render'], { ...settings, ...renderer, styles: '' });
+  env.config.components = {
+    settings_smart_env: panel,
+    settings_env_sources: sources,
+    settings_env_models: { render() { effects.push('models:' + env.state); return new Element(); } },
+  };
+  env.is_pro = is_pro;
+  Object.defineProperty(env, 'smart_view', { value: {
+    create_doc_fragment(html) {
+      const el = new Element();
+      if (html.includes('smart-env-settings-container')) {
+        for (const key of ['.models-container', '.sources-container', '.notifications-container']) el.createDiv().key = key;
+      }
+      return { firstElementChild: el };
+    },
+    empty(el) { el.empty(); }, apply_style_sheet() {}, attach_disposer() {},
+  } });
+  for (const key of ['fs', 'smart_sources', 'embedding_models', 'chat_completion_models', 'ranking_models']) {
+    Object.defineProperty(env, key, { get() {
+      if (key === 'chat_completion_models' && env.state === 'loaded') return { env };
+      assert.fail('Unexpected settings access to ' + key);
+    } });
+  }
+  env.prepare_data_dir = async () => {};
+  env.collections.event_logs = 'init';
+  env.event_logs = {
+    env, process_load_queue: () => history.promise,
+    get settings() { return env.settings.event_logs; },
+    settings_config: { native_notice_info: { type: 'toggle', name: 'Info' } },
+  };
+  env.collections.notes = 'init';
+  env.notes = { async process_load_queue() { effects.push('notes'); } };
+  const tab = Object.assign(Object.create(SmartEnvSettingTab.prototype), {
+    env, id: 'smart-environment', containerEl: new Element(),
+  });
+  const find = name => tab.containerEl.all().find(el => el.name === name || el.text === name);
+  return { env, tab, find, history, effects, opened, Element, renderer };
+}
+
+for (const pro of [false, true]) {
+  test((pro ? 'Pro' : 'Core') + ' settings allow edits after init and restore data controls only on full load', async t => {
+    const { env, tab, find, history, effects, opened } = environment_settings(pro);
+    const preferences = await SmartSettings.create(env, { load: async () => ({
+      re_import_wait_time: 10, event_logs: { native_notice_info: true },
+      smart_sources: { min_chars: 100 }, smart_blocks: { min_chars: 110, embed_blocks: false },
+    }) });
+    t.after(() => clearTimeout(preferences.save_timeout));
+    env.plugin_states.extra = 'deferred';
+    const showing = tab.render();
+    await tick();
+    assert.equal(find('Info'), undefined);
+    const browse = find('Browse Smart Plugins');
+    browse.click();
+    await tick();
+    assert.deepEqual(opened, [['store', 'smart-environment-settings']]);
+    history.resolve();
+    await showing;
+    await tick();
+    assert.equal(preferences.save_timeout, null);
+    assert.ok(find('Restart Obsidian'));
+    const info = find('Info');
+    assert.equal(info.value, true);
+    info.change(false);
+    const delay = find('Re-import wait time');
+    delay.change('15');
+    assert.equal(env.settings.event_logs.native_notice_info, false);
+    assert.equal(env.settings.re_import_wait_time, 15);
+    assert.equal(Boolean(find('Embed blocks')), pro);
+    if (pro) {
+      find('Embed blocks').change(true);
+      find('Minimum length to embed (Sources)').change('130');
+      find('Minimum length to embed (Blocks)').change('140');
+      assert.equal(env.settings.smart_blocks.embed_blocks, true);
+      assert.equal(env.settings.smart_sources.min_chars, 130);
+      assert.equal(env.settings.smart_blocks.min_chars, 140);
+    }
+    const actions = ['Manage excluded folders', 'View all exclusions', 'Reset data', 'Manage excluded files'];
+    for (const key of actions) assert.equal(find(key), undefined);
+    assert.equal(env._load_promise, null);
+    assert.deepEqual(effects, []);
+    if (pro) await env.load(); // Another control started loading.
+    else await find('Load Smart Environment').click();
+    await tick();
+    assert.deepEqual(effects, ['notes', 'models:loaded']);
+    for (const key of actions) assert.equal(Boolean(find(key)), pro || key !== 'Manage excluded files');
+    assert.equal(find('Load Smart Environment'), undefined);
+    assert.equal(find('Re-import wait time'), delay);
+    assert.equal(find('Browse Smart Plugins'), browse);
+    assert.equal(env.settings.re_import_wait_time, 15);
+    assert.equal(find('Info'), info);
+    assert.equal(env.settings.event_logs.native_notice_info, false);
+  });
+}
+
+test('slow Sources cannot block notifications, Load or the model editor', async () => {
+  const { env, tab, find, history, effects } = environment_settings(true);
+  history.resolve();
+  const slow = Promise.withResolvers();
+  const calls = [];
+  env.config.components.settings_env_sources = { render(scope, { actions_only }) {
+    calls.push(actions_only ? 'actions' : 'preferences');
+    return slow.promise;
+  } };
+  const showing = tab.display();
+  await tick();
+  assert.ok(find('Info'));
+  assert.ok(find('Load Smart Environment'));
+  assert.equal(env._load_promise, null);
+  await env.load();
+  await tick();
+  assert.deepEqual(calls, ['preferences', 'actions']);
+  assert.deepEqual(effects, ['notes', 'models:loaded']);
+  slow.reject(Error('Sources unavailable'));
+  await showing;
+  await tick();
+  assert.ok(find('Info'));
+});
+
+test('a rejected model renderer leaves loaded preferences and actions usable', async () => {
+  const { env, tab, find, history } = environment_settings();
+  history.resolve();
+  await env.init();
+  await env.load();
+  env.config.components.settings_env_models = { async render() { throw Error('Models unavailable'); } };
+  await tab.display();
+  await tick();
+  assert.ok(find('Reset data'));
+  find('Re-import wait time').change('17');
+  assert.equal(env.settings.re_import_wait_time, 17);
+  assert.ok(find('Info'));
+});
+
+test('reopening Environment settings during a load upgrades only the visible tab', async () => {
+  const { env, history, tab, effects, find } = environment_settings();
+  history.resolve();
+  await tab.render();
+  tab.hide();
+  const notes = Promise.withResolvers();
+  env.notes.process_load_queue = () => notes.promise;
+  const loading = env.load();
+  await tab.render();
+  await tick();
+  assert.ok(find('Show loading status'));
+  assert.ok(find('Info'));
+  assert.equal(find('Reset data'), undefined);
+  assert.deepEqual(effects, []);
+  notes.resolve();
+  await loading;
+  await tick();
+  assert.deepEqual(effects, ['models:loaded']);
+  assert.ok(find('Reset data'));
+});
+
+test('a load failure replaces early settings with restart guidance', async () => {
+  const { env, history, tab, effects, find } = environment_settings();
+  history.resolve();
+  await tab.render();
+  await tick();
+  assert.ok(find('Info'));
+  env.notes.process_load_queue = async () => { throw Error('Data failed'); };
+  await assert.rejects(env.load(), /Data failed/);
+  await tick();
+  assert.ok(tab.containerEl.all().some(el => /Restart Obsidian/.test(el.text)));
+  assert.equal(find('Info'), undefined);
+  assert.equal(find('Browse Smart Plugins'), undefined);
+  assert.deepEqual(effects, []);
+});
+
+test('failed settings initialization can retry without opening the index', async () => {
+  const { env, history, tab, effects, find } = environment_settings();
+  let attempts = 0;
+  env.prepare_data_dir = async () => {
+    if (++attempts === 1) throw Error('Settings unavailable');
+  };
+  const waiting = tab.render();
+  await tick();
+  assert.ok(find('Retry settings'));
+  assert.equal(find('Load Smart Environment'), undefined);
+  assert.ok(find('Browse Smart Plugins'));
+  assert.equal(find('Info'), undefined);
+  history.resolve();
+  await find('Retry settings').click();
+  await tick();
+  assert.ok(find('Info'));
+  assert.equal(attempts, 2);
+  assert.equal(env._load_promise, null);
+  assert.deepEqual(effects, []);
+  await env.load();
+  await waiting;
+  await tick();
+  assert.deepEqual(effects, ['notes', 'models:loaded']);
+});
+
+for (const outcome of ['loaded', 'load_error', 'hidden']) {
+  test('Retry settings follows an external load only while visible: ' + outcome, async () => {
+    const { env, history, tab, find, effects } = environment_settings();
+    let attempts = 0;
+    env.prepare_data_dir = async () => {
+      if (++attempts === 1 || outcome === 'load_error') throw Error('Settings unavailable');
+    };
+    env.run_load = SmartEnv.prototype.run_load;
+    env.init_smart_secrets = async () => {};
+    env.ready_to_load_collections = async () => {};
+    history.resolve();
+    await tab.display();
+    assert.ok(find('Retry settings'));
+    assert.equal(env._load_promise, null);
+    assert.equal(env._ready_wait, undefined);
+    if (outcome === 'hidden') tab.hide();
+    if (outcome === 'load_error') await assert.rejects(env.load(), /Settings unavailable/);
+    else await env.load();
+    await tick();
+    assert.equal(attempts, 2);
+    assert.equal(find('Retry settings'), undefined);
+    assert.equal(Boolean(find('Info')), outcome === 'loaded');
+    assert.equal(tab.containerEl.all().some(el => /Restart Obsidian/.test(el.text)), outcome === 'load_error');
+    if (outcome === 'hidden') assert.deepEqual(effects, ['notes']);
+  });
+}
+
+test('a full load failure during preparation cannot expose incomplete settings', async () => {
+  const { env, tab, effects } = environment_settings();
+  const sync = Promise.withResolvers();
+  env.prepare_data_dir = () => sync.promise;
+  env.run_load = async () => { throw Error('Startup failed'); };
+  const showing = tab.render();
+  await assert.rejects(env.load(), /Startup failed/);
+  sync.resolve();
+  await showing;
+  assert.match(tab.containerEl.children[0].text, /Restart Obsidian/);
+  assert.deepEqual(effects, []);
+});
+
+test('idle settings release each visit and upgrade in place on external demand', async () => {
+  const { env, tab, history, effects, find } = environment_settings();
+  history.resolve();
+  const listeners = () => env.events.adapter.handlers['smart_env:loading']?.length || 0;
+  const baseline = listeners();
+  for (let i = 0; i < 3; i++) {
+    await tab.display();
+    assert.equal(listeners(), baseline + 1);
+    tab.hide();
+    assert.equal(listeners(), baseline);
+  }
+  assert.equal(env._ready_wait, undefined);
+  await tab.display();
+  const delay = find('Re-import wait time');
+  const gate = Promise.withResolvers();
+  env.notes.process_load_queue = () => gate.promise;
+  const loading = env.load();
+  await tick();
+  assert.ok(find('Show loading status'));
+  assert.equal(find('Load Smart Environment'), undefined);
+  assert.equal(find('Reset data'), undefined);
+  gate.resolve();
+  await loading;
+  await tick();
+  assert.equal(find('Re-import wait time'), delay);
+  assert.deepEqual(effects, ['models:loaded']);
+  assert.equal(listeners(), baseline);
+});
+
+test('a hidden Environment tab cannot install a late data listener', async () => {
+  const { env, tab, history, effects } = environment_settings();
+  history.resolve();
+  const started = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  const sources = env.config.components.settings_env_sources;
+  env.config.components.settings_env_sources = { async render(...args) {
+    started.resolve();
+    await finish.promise;
+    return sources.render.call(this, ...args);
+  } };
+  const showing = tab.display();
+  await started.promise;
+  tab.hide();
+  finish.resolve();
+  await showing;
+  await env.load();
+  await tick();
+  assert.deepEqual(effects, ['notes']);
+});
+
+for (const [repo, name, control] of [
+  ['smart-connections-obsidian', 'ScEarlySettingsTab', 'Connections'],
+  ['smart-lookup-obsidian', 'SmartLookupSettingsTab', 'Results limit'],
+  ['smart-context-obsidian', 'SmartContextSettingTab', 'Getting started guide'],
+  ['smart-chat-obsidian-early', 'SmartChatSettingTab', 'Stream responses'],
+  ['smart-graph-obsidian', 'SmartGraphSettingTab', 'Open Smart Graph'],
+  ['smart-dedupe-obsidian', 'SmartDedupeSettingTab', 'Run full-vault scan'],
+]) {
+  test(name + ' opens after initialization without requesting data', async () => {
+    const { env, tab, find, history, effects, Element, renderer } = environment_settings(true);
+    const Tab = load_module('../../' + repo + '/src/views/settings_tab.js', [name], {
+      SmartPluginSettingsTab, ...renderer, settings_tab_css: '',
+    })[name];
+    Object.setPrototypeOf(tab, Tab.prototype);
+    tab.plugin = { manifest: { id: repo } };
+    env.config.components.connections_settings_header = { render: () => new Element() };
+    env.config.components.smart_context_settings_tab = { render: () => new Element() };
+    env.config.components.settings_env_model_type = { render(models) {
+      assert.equal(models.env.state, 'loaded');
+      effects.push('chat model');
+      return new Element();
+    } };
+    env.config.collections = { connections_lists: { settings_config: {} } };
+    env.connections_lists = { env, settings: {} };
+    env.lookup_lists = { env, settings: {}, settings_config: { results_limit: { type: 'number', name: 'Results limit' } } };
+    env.chat_threads = { env, settings: {}, settings_config: { stream: { type: 'toggle', name: 'Stream responses' } } };
+    env.note_threads = { env, settings: {}, settings_config: { iframe_height: { type: 'number', name: 'Height' } } };
+    const showing = tab.display();
+    await tick();
+    assert.equal(find(control), undefined);
+    assert.ok(find('Browse Smart Plugins'));
+    history.resolve();
+    await showing;
+    assert.ok(find(control));
+    assert.ok(find('Open settings'));
+    assert.equal(env._load_promise, null);
+    assert.equal(env._ready_wait, undefined);
+    assert.deepEqual(effects, []);
+    if (repo === 'smart-chat-obsidian-early') {
+      find('Height').change('650');
+      find(control).change(true);
+      assert.equal(env.note_threads.settings.iframe_height, 650);
+      assert.equal(env.chat_threads.settings.stream, true);
+      assert.equal(env._load_promise, null);
+      assert.equal(effects.length, 0);
+      await find('Load Smart Environment').click();
+      await tick();
+      assert.deepEqual(effects, ['notes', 'chat model']);
+      assert.equal(find('Load Smart Environment'), undefined);
+    }
+    tab.hide();
+  });
+}
+
+for (const [repo, name, component] of [
+  ['smart-chat-obsidian-early', 'SmartChatSettingTab', 'settings_env_model_type'],
+  ['smart-context-obsidian', 'SmartContextSettingTab', 'smart_context_settings_tab'],
+]) {
+  test(name + ' keeps navigation available while a child renders', async () => {
+    const { env, tab, find, history, renderer } = environment_settings();
+    const Tab = load_module('../../' + repo + '/src/views/settings_tab.js', [name], {
+      SmartPluginSettingsTab, ...renderer, settings_tab_css: '',
+    })[name];
+    Object.setPrototypeOf(tab, Tab.prototype);
+    history.resolve();
+    await env.init();
+    await env.load();
+    env.chat_threads = { env, settings_config: {} };
+    const child = Promise.withResolvers();
+    let started = false;
+    env.config.components[component] = { render() { started = true; return child.promise; } };
+    const showing = tab.display();
+    await tick();
+    assert.ok(started);
+    assert.ok(find('Open settings'));
+    child.reject(Error('Child unavailable'));
+    await showing;
+    await tick();
+    assert.ok(find('Open settings'));
+  });
+}
+
+test('deferred plugin sees restart before preparation, other full-load tabs remain passive', async () => {
+  const { env, tab, find, effects } = environment_settings();
+  tab.plugin = { manifest: { id: 'late' } };
+  env.plugin_states.late = 'deferred';
+  Object.setPrototypeOf(tab, SmartPluginSettingsTab.prototype);
+  await tab.display();
+  assert.ok(find('Restart Obsidian'));
+  assert.equal(env._init_promise, undefined);
+  assert.equal(env._load_promise, null);
+  assert.deepEqual(effects, []);
+  for (const [path, name] of [
+    ['smart-templates-obsidian/src/views/settings_tab.js', 'SmartTemplatesSettingTab'],
+    ['smart-connect-pro-obsidian/src/view/settings_tab.js', 'SmartConnectProSettingTab'],
+  ]) {
+    const Tab = load_module('../../' + path, [name], { SmartPluginSettingsTab })[name];
+    assert.ok(!Tab.settings_after_init);
+  }
+});
+
+test('startup can prepare settings before the full load reaches collection data', { timeout: 2000 }, async () => {
+  const { tab, env, history, effects, find } = environment_settings();
+  const proceed = Promise.withResolvers();
+  env.run_load = async () => {
+    env.events.emit('smart_env:loading');
+    await proceed.promise;
+    await env.init();
+    await env.load_collections();
+  };
+  const loading = env.load();
+  await tick();
+  assert.equal(env._init_promise, undefined);
+  history.resolve();
+  await tab.display();
+  assert.ok(find('Info'));
+  assert.ok(find('Show loading status'));
+  assert.deepEqual(effects, []);
+  proceed.resolve();
+  await loading;
+  await tick();
+  assert.deepEqual(effects, ['notes', 'models:loaded']);
+});
+
+test('mobile data demand opens status and shares the existing load', async t => {
+  const { tab, env, history, effects, find, opened } = environment_settings();
+  Platform.isMobile = true;
+  t.after(() => { delete Platform.isMobile; });
+  history.resolve();
+  await tab.display();
+  assert.equal(env._load_promise, null);
+  await find('Load Smart Environment').click();
+  await tick();
+  assert.deepEqual(opened, [['status']]);
+  assert.deepEqual(effects, ['notes', 'models:loaded']);
 });

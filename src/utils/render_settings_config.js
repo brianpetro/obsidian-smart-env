@@ -89,19 +89,11 @@ export function render_settings_config(settings_config, scope, container, params
  * @param {HTMLElement} container - The container to render the settings into.
  * @param {object} params - Additional parameters for rendering.
  * @param {object|object[]} [params.heading_btn] - Optional heading button config(s).
- * @param {object|function} [params.settings_config_source] - Optional full settings config source.
+ * @param {object|function} [params.settings_config_source] - Full config to resolve again on dependent changes.
  * @return {SettingGroup} The rendered settings group.
  */
 export function render_settings_group(group_name, scope, settings_config, container, params = {}) {
   const settings_config_source = params.settings_config_source || settings_config;
-  const settings_config_group = params.settings_config_source
-    ? resolve_group_settings_config(
-      settings_config_source,
-      scope,
-      group_name,
-      params.default_group_name || 'Settings'
-    )
-    : settings_config;
   // attempt to use Obsidian's SettingGroup if available
   let SettingGroup;
   try {
@@ -114,7 +106,6 @@ export function render_settings_group(group_name, scope, settings_config, contai
   } catch (e) {
     SettingGroup = SettingGroupPolyfill; // use polyfill
   }
-  settings_config = settings_config_group;
   const {
     heading_btn = null,
   } = params;
@@ -417,7 +408,8 @@ export function create_settings_group_rerender(scope, params = {}) {
     render_group,
   } = params;
   return () => {
-    if (!container || typeof render_group !== 'function') return null;
+    // A synchronous settings listener may already have replaced the panel.
+    if (!container || container.isConnected === false || typeof render_group !== 'function') return null;
     container.replaceChildren();
     return render_group(group_name, scope, settings_config, container, group_params);
   };

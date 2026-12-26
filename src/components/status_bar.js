@@ -156,6 +156,8 @@ function post_process(env, container, opts = {}) {
     },
     noop() {},
     context_menu(event) {
+      // Keep the primary shortcut to the load button while the context menu is partial.
+      if (env.state !== 'loaded') return env.open_env_status_view();
       const context_event = new MouseEvent('contextmenu', {
         bubbles: true,
         cancelable: true,

@@ -31,6 +31,9 @@ export function env_export_data(params = {}) {
 
 export const menus = {
   'env:status_bar_menu': {
+    when() {
+      return this.env.state === 'loaded';
+    },
     title: 'Export data',
     icon: 'download',
     order: 30,

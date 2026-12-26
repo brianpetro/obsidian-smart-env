@@ -2,6 +2,7 @@ import test from 'ava';
 import { SecretComponent, Setting } from 'obsidian';
 import {
   create_settings_group_rerender,
+  render_settings_config,
   render_settings_group,
 } from './render_settings_config.js';
 
@@ -12,6 +13,59 @@ function create_test_element() {
     addClass() {},
   };
 }
+
+test.serial('resolve all settings once and refresh only the live, changed group', t => {
+  const original = Setting.prototype.addDropdown;
+  const values = [];
+  let change;
+  Setting.prototype.addDropdown = function (callback) {
+    callback({
+      setValue(value) { values.push(value); },
+      onChange(fn) { change = fn; },
+    });
+    return this;
+  };
+
+  try {
+    const group = { ...create_test_element(), isConnected: true, replaceChildren() {} };
+    const scope = {
+      settings: {
+        first: 'A',
+        get second() { return 'B'; },
+        // Simulate a settings:changed listener that already replaced the panel.
+        set second(value) { group.isConnected = false; },
+        other: 'C',
+      },
+    };
+    let evaluations = 0;
+    const config = () => {
+      evaluations++;
+      return {
+        other: { type: 'dropdown', group: 'Other' },
+        [scope.settings.first === 'A' ? 'first' : 'second']: { type: 'dropdown' },
+      };
+    };
+    const groups = [create_test_element(), group];
+    const container = { createDiv: () => groups.shift() };
+    render_settings_config(config, scope, container, {
+      default_group_name: 'Main',
+      group_params: { Other: { order: 1 } },
+    });
+    t.is(evaluations, 1);
+    t.deepEqual(values, ['C', 'A']);
+
+    change('updated');
+    t.is(evaluations, 2);
+    t.deepEqual(values, ['C', 'A', 'B']);
+
+    change('again');
+    t.false(group.isConnected);
+    t.is(evaluations, 2);
+    t.deepEqual(values, ['C', 'A', 'B']);
+  } finally {
+    Setting.prototype.addDropdown = original;
+  }
+});
 
 test('rerender clears container and calls render_group', t => {
   const call_order = [];
