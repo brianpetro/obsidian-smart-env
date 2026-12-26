@@ -1,6 +1,7 @@
 import { Platform } from 'obsidian';
+import { render_plugin_store_setting } from './render_plugin_store_setting.js';
 
-/** Keep settings passive and expose controls only after a successful full load. */
+/** Keep data-dependent settings passive while allowing access to the Store. */
 export async function render_pre_env_load(scope) {
   const container = scope.containerEl;
   const env = scope.env;
@@ -32,6 +33,9 @@ export async function render_pre_env_load(scope) {
           console.error('Error loading SmartEnv:', error);
         }
       });
+    }
+    if (env.init_smart_secrets) {
+      render_plugin_store_setting(scope, container.createDiv({ cls: 'smart-plugin-settings-pro-plugins' }));
     }
     try {
       await env.constructor.wait_for({ loaded: true });

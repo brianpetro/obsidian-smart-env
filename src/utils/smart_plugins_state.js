@@ -111,11 +111,22 @@ export function plugin_is_running(app, plugin_id) {
   return Boolean(instance && instance._loaded !== false);
 }
 
+// Registration identifies the running owner before publish_loaded() sets plugin states.
+export function plugin_is_active(env, plugin_id) {
+  const app = env.obsidian_app;
+  const state = env.plugin_states?.[plugin_id];
+  if (state === 'deferred' || !plugin_is_running(app, plugin_id)) return false;
+  const records = env.smart_env_configs;
+  if (!records) return state === 'loaded'; // Older hosts without a registration map.
+  const instance = app.plugins.plugins[plugin_id];
+  return Object.values(records).some(record => record?.main === instance);
+}
+
 // A pending disable is the difference between the running owner and the saved choice.
 export function plugin_disable_pending(env, plugin_id) {
   const app = env.obsidian_app;
-  return !app.plugins.enabledPlugins.has(plugin_id) && plugin_is_running(app, plugin_id)
-    && (env.plugin_states?.[plugin_id] === 'loaded' || Boolean(env.pending_plugin_installs?.[plugin_id]));
+  return !app.plugins.enabledPlugins.has(plugin_id) && (plugin_is_active(env, plugin_id)
+    || (Boolean(env.pending_plugin_installs?.[plugin_id]) && plugin_is_running(app, plugin_id)));
 }
 
 export function plugin_reload_required(env, plugin_id, installed_version) {

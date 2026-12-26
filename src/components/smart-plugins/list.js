@@ -11,6 +11,7 @@ import {
   is_current_plugin_env,
   is_plugin_selection_current,
   plugin_disable_pending,
+  plugin_is_active,
   plugin_is_running,
   plugin_recovery_required,
   plugin_reload_required,
@@ -660,8 +661,7 @@ export class PluginListItem {
   }
 
   get is_loaded() {
-    return Boolean(this.installed_type && this.is_enabled && this.running_plugin
-      && this.env.plugin_states?.[this.plugin_id] === 'loaded');
+    return Boolean(this.installed_type && this.is_enabled && plugin_is_active(this.env, this.plugin_id));
   }
 
   get is_deferred() {

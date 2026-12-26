@@ -245,14 +245,21 @@ export class SmartEnv extends BaseSmartEnv {
     // A failed background read leaves init() available for a fresh attempt.
     if (this._init_promise) await this._init_promise.catch(() => this.init());
     else if (this.obsidian_app.workspace.layoutReady === false) await this.init();
-    else await this._startup_load_registration;
-    if (!this.smart_secrets) {
-      await SmartSecrets.create(this, {
-        adapter: ObsidianSecretsAdapter,
-      });
-    }
-    migrate_legacy_oauth_tokens(this);
+    await this.init_smart_secrets();
     return super.run_load();
+  }
+
+  // Store access and full loading share one OAuth migration, independent of vault data.
+  init_smart_secrets() {
+    return this._smart_secrets_promise ??= Promise.resolve(this._startup_load_registration).then(async () => {
+      if (this.global_ref.smart_env !== this || this.state === 'superceded') return;
+      if (!this.smart_secrets) await SmartSecrets.create(this, { adapter: ObsidianSecretsAdapter });
+      migrate_legacy_oauth_tokens(this);
+      return this.smart_secrets;
+    }).catch(error => {
+      this._smart_secrets_promise = null;
+      throw error;
+    });
   }
 
   get_secret_by_id(secret_id) {
@@ -431,7 +438,10 @@ export class SmartEnv extends BaseSmartEnv {
     });
 
     this.events.on('smart_plugins:browse', (event) => {
-      this.browse_smart_plugins?.(event?.event_source);
+      this.browse_smart_plugins(event?.event_source).catch(error => {
+        console.error('Failed to open Smart Plugins:', error);
+        new Notice('Smart Plugins could not open. Try again.');
+      });
     });
 
     this.events.on('smart_env:load_mobile_requested', () => {
@@ -759,9 +769,11 @@ export class SmartEnv extends BaseSmartEnv {
     modal.open();
   }
 
-  browse_smart_plugins(event_source = '') {
-    // Direct events bypass the Browse command's load check. OAuth and plugin states are not ready yet.
-    if (this.state !== 'loaded') return this.open_env_status_view();
+  async browse_smart_plugins(event_source = '') {
+    if (this.state === 'load_error') return this.open_env_status_view();
+    await this.init_smart_secrets();
+    if (this.global_ref.smart_env !== this || this.state === 'superceded') return;
+    if (this.state === 'load_error') return this.open_env_status_view();
     if (document.querySelector('.smart-env-pro-plugins-modal')) return;
     const BrowseSmartPluginsClass = this.config?.modals?.browse_plugins_modal?.class;
     if (typeof BrowseSmartPluginsClass !== 'function') return;

@@ -533,6 +533,46 @@ test('the installed toggle sends the explicit choice for the clicked track', asy
   ]));
 });
 
+test('Store reports the registered owner and a saved disable before full loading', (t) => {
+  const item = create_plugin_list_item({ env: {
+    installed_manifest: { id: 'smart-connections', name: 'Smart Connections', version: '1.0.0' },
+    enabled: true, loaded_version: '1.0.0',
+  } });
+  const { env, plugin_id } = item;
+  env.state = 'init';
+  env.smart_env_configs = { smart_connections_plugin: { main: item.running_plugin } };
+  const { enabledPlugins } = item.app.plugins;
+  t.true(item.is_loaded);
+  t.true(item.control_specs.some(spec => spec.action === 'open_settings'));
+
+  enabledPlugins.delete(plugin_id);
+  t.true(state.plugin_reload_required(env, plugin_id, item.installed_version));
+  t.is(item.control_specs[0].text, 'Reload required to disable');
+  t.false(item.is_loaded);
+
+  enabledPlugins.add(plugin_id);
+  t.false(state.plugin_reload_required(env, plugin_id, item.installed_version));
+  t.true(item.is_loaded);
+  t.deepEqual(env.plugin_states, {});
+});
+
+test('a deferred or replaced instance cannot inherit Store controls from an admitted owner', (t) => {
+  const item = create_plugin_list_item({ env: {
+    installed_manifest: { name: 'Smart Connections', version: '1.0.0' },
+    enabled: true, loaded_version: '1.0.0', env_plugin_state: 'deferred',
+  } });
+  const { env, plugin_id } = item;
+  env.smart_env_configs = { smart_connections_plugin: { main: item.running_plugin } };
+  t.false(item.is_loaded);
+  t.is(item.computed_state.row.control_state, 'deferred');
+
+  env.plugin_states[plugin_id] = 'loaded';
+  item.app.plugins.plugins[plugin_id] = { ...item.running_plugin };
+  t.false(item.is_loaded);
+  item.app.plugins.enabledPlugins.delete(plugin_id);
+  t.false(item.pending_disable);
+});
+
 test('a pending disable keeps the reload affordance and shows the saved toggle off', (t) => {
   const env = create_env({
     installed_manifest: { id: 'smart-connections', name: 'Smart Connections', version: '1.0.0' },

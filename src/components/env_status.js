@@ -201,12 +201,12 @@ function render_details(details_el, details = []) {
 function render_actions(actions_el, env, action_keys = [], params = {}) {
   actions_el.replaceChildren();
 
-  const status_action_keys = [
-    ...action_keys,
-    ...(env?.state === 'loaded'
-      ? ['env_show_stats', 'env_browse_smart_plugins']
-      : []),
-  ];
+  const status_action_keys = [...action_keys];
+  if (env?.state === 'loaded') {
+    status_action_keys.push('env_show_stats', 'env_browse_smart_plugins');
+  } else if (env?.init_smart_secrets && (env.state === 'init' || env.state === 'loading')) {
+    status_action_keys.push('env_browse_smart_plugins');
+  }
 
   status_action_keys.forEach((action_key) => {
     const btn = actions_el.ownerDocument.createElement('button');
