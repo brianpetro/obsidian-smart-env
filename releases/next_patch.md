@@ -118,3 +118,10 @@ Add icon to Smart Plugins modal title; update styles for title icon
 
 
 Improved: deferred load environment mobile notification now mutable
+
+
+- Reduced startup work by eliminating component collection initialization and persistence.
+- Preserved selected component renderers and their shared SmartView throughout the SmartEnv session.
+- Improved compatibility between plugins running different SmartEnv versions.
+- Fixed a mixed-version startup issue that could leave the source index empty after a plugin was disabled.
+- Preserved existing component settings and legacy data without requiring migration.
