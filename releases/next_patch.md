@@ -131,3 +131,6 @@ Improved error handling and loading state management across components
 
 
 Improved: modal loading checks to ensure event logs are ready before opening notifications and milestones modals
+
+
+Improved: smart secrets initialization and plugin browsing for better UX during deferred load
