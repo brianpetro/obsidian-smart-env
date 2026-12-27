@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import {
   classify_dropped_obsidian_entry,
   parse_dropped_obsidian_data,
@@ -18,66 +19,66 @@ function get_entry(data_transfer) {
   return parse_dropped_obsidian_entries(data_transfer)[0];
 }
 
-test('parse_dropped_obsidian_data dedupes and flattens mixed inputs', (t) => {
+test('parse_dropped_obsidian_data dedupes and flattens mixed inputs', () => {
   const data_transfer = mock_dt({
     files: [{ path: 'A.md' }],
     uri: 'obsidian://open?vault=V&file=B.md\nobsidian://open?vault=V&file=C.md',
     plain: 'C.md\nD.md',
   });
 
-  t.deepEqual(
+  assert.deepEqual(
     [...parse_dropped_obsidian_data(data_transfer)].sort(),
     ['A.md', 'B.md', 'C.md', 'D.md'],
   );
 });
 
-test('parse_dropped_obsidian_data tolerates malformed Obsidian URIs split across lines', (t) => {
+test('parse_dropped_obsidian_data tolerates malformed Obsidian URIs split across lines', () => {
   const data_transfer = mock_dt({
     plain: 'obsidian:/\n/open?vault=X&file=Folder%2FNote.md',
   });
 
-  t.deepEqual(
+  assert.deepEqual(
     [...parse_dropped_obsidian_data(data_transfer)],
     ['Folder/Note.md'],
   );
 });
 
-test('parse_dropped_obsidian_data skips empty rows', (t) => {
+test('parse_dropped_obsidian_data skips empty rows', () => {
   const data_transfer = mock_dt({ plain: '\n   \n' });
 
-  t.deepEqual([...parse_dropped_obsidian_data(data_transfer)], []);
+  assert.deepEqual([...parse_dropped_obsidian_data(data_transfer)], []);
 });
 
-test('parse_dropped_obsidian_data handles missing newlines between Obsidian URIs', (t) => {
+test('parse_dropped_obsidian_data handles missing newlines between Obsidian URIs', () => {
   const data_transfer = mock_dt({
     plain: 'obsidian://open?vault=V&file=A.mdobsidian://open?vault=V&file=B.md',
   });
 
-  t.deepEqual(
+  assert.deepEqual(
     [...parse_dropped_obsidian_data(data_transfer)].sort(),
     ['A.md', 'B.md'],
   );
 });
 
-test('parse_dropped_obsidian_data retains inferred Markdown compatibility', (t) => {
+test('parse_dropped_obsidian_data retains inferred Markdown compatibility', () => {
   const data_transfer = mock_dt({
     plain: 'obsidian://open?vault=V&file=A\nobsidian://open?vault=V&file=B',
   });
 
-  t.deepEqual(
+  assert.deepEqual(
     [...parse_dropped_obsidian_data(data_transfer)].sort(),
     ['A.md', 'B.md'],
   );
 });
 
-test('parse_dropped_obsidian_entries preserves native provenance', (t) => {
+test('parse_dropped_obsidian_entries preserves native provenance', () => {
   const data_transfer = mock_dt({
     files: [{ path: '/vault/Files/File.md' }],
     uri: 'obsidian://open?vault=V&file=Notes%2FNote',
     plain: 'Folders/Folder/\nBare',
   });
 
-  t.deepEqual(parse_dropped_obsidian_entries(data_transfer), [
+  assert.deepEqual(parse_dropped_obsidian_entries(data_transfer), [
     {
       raw_value: '/vault/Files/File.md',
       normalized_path: '/vault/Files/File.md',
@@ -109,7 +110,7 @@ test('parse_dropped_obsidian_entries preserves native provenance', (t) => {
   ]);
 });
 
-test('classify_dropped_obsidian_entry validates absolute paths against the vault root', (t) => {
+test('classify_dropped_obsidian_entry validates absolute paths against the vault root', () => {
   const inside_entry = get_entry(mock_dt({
     files: [{ path: '/vault/Projects/Alpha.md' }],
   }));
@@ -121,22 +122,22 @@ test('classify_dropped_obsidian_entry validates absolute paths against the vault
     vault_path: '/vault',
   };
 
-  t.deepEqual(classify_dropped_obsidian_entry(inside_entry, options), {
+  assert.deepEqual(classify_dropped_obsidian_entry(inside_entry, options), {
     status: 'exact',
     kind: 'file',
     path: 'Projects/Alpha.md',
   });
-  t.deepEqual(classify_dropped_obsidian_entry(outside_entry, options), {
+  assert.deepEqual(classify_dropped_obsidian_entry(outside_entry, options), {
     status: 'unresolved',
     kind: null,
     path: null,
   });
 });
 
-test('classify_dropped_obsidian_entry makes exact unavailable files terminal', (t) => {
+test('classify_dropped_obsidian_entry makes exact unavailable files terminal', () => {
   const entry = get_entry(mock_dt({ plain: 'Alpha.md' }));
 
-  t.deepEqual(classify_dropped_obsidian_entry(entry, {
+  assert.deepEqual(classify_dropped_obsidian_entry(entry, {
     file_paths: [
       'Alpha.md',
       'Archive/Alpha.md',
@@ -149,10 +150,10 @@ test('classify_dropped_obsidian_entry makes exact unavailable files terminal', (
   });
 });
 
-test('classify_dropped_obsidian_entry rejects ambiguous trailing paths', (t) => {
+test('classify_dropped_obsidian_entry rejects ambiguous trailing paths', () => {
   const entry = get_entry(mock_dt({ plain: 'Alpha.md' }));
 
-  t.deepEqual(classify_dropped_obsidian_entry(entry, {
+  assert.deepEqual(classify_dropped_obsidian_entry(entry, {
     file_paths: [
       'Projects/Alpha.md',
       'Archive/Alpha.md',
@@ -164,10 +165,10 @@ test('classify_dropped_obsidian_entry rejects ambiguous trailing paths', (t) => 
   });
 });
 
-test('classify_dropped_obsidian_entry fails closed on inferred file and folder collisions', (t) => {
+test('classify_dropped_obsidian_entry fails closed on inferred file and folder collisions', () => {
   const entry = get_entry(mock_dt({ plain: 'Acme' }));
 
-  t.deepEqual(classify_dropped_obsidian_entry(entry, {
+  assert.deepEqual(classify_dropped_obsidian_entry(entry, {
     file_paths: ['Acme.md'],
     folder_paths: ['Acme'],
   }), {
@@ -177,7 +178,7 @@ test('classify_dropped_obsidian_entry fails closed on inferred file and folder c
   });
 });
 
-test('classify_dropped_obsidian_entry uses reliable kind provenance for collisions', (t) => {
+test('classify_dropped_obsidian_entry uses reliable kind provenance for collisions', () => {
   const file_entry = get_entry(mock_dt({
     uri: 'obsidian://open?vault=V&file=Acme',
   }));
@@ -187,31 +188,31 @@ test('classify_dropped_obsidian_entry uses reliable kind provenance for collisio
     folder_paths: ['Acme'],
   };
 
-  t.deepEqual(classify_dropped_obsidian_entry(file_entry, options), {
+  assert.deepEqual(classify_dropped_obsidian_entry(file_entry, options), {
     status: 'recovered',
     kind: 'file',
     path: 'Acme.md',
   });
-  t.deepEqual(classify_dropped_obsidian_entry(folder_entry, options), {
+  assert.deepEqual(classify_dropped_obsidian_entry(folder_entry, options), {
     status: 'exact',
     kind: 'folder',
     path: 'Acme',
   });
 });
 
-test('classify_dropped_obsidian_entry applies folder recovery only to parser-inferred Markdown paths', (t) => {
+test('classify_dropped_obsidian_entry applies folder recovery only to parser-inferred Markdown paths', () => {
   const inferred_entry = get_entry(mock_dt({ plain: 'Acme' }));
   const explicit_entry = get_entry(mock_dt({ plain: 'Acme.md' }));
   const options = {
     folder_paths: ['Projects/Clients/Acme'],
   };
 
-  t.deepEqual(classify_dropped_obsidian_entry(inferred_entry, options), {
+  assert.deepEqual(classify_dropped_obsidian_entry(inferred_entry, options), {
     status: 'recovered',
     kind: 'folder',
     path: 'Projects/Clients/Acme',
   });
-  t.deepEqual(classify_dropped_obsidian_entry(explicit_entry, options), {
+  assert.deepEqual(classify_dropped_obsidian_entry(explicit_entry, options), {
     status: 'unresolved',
     kind: null,
     path: null,

@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { with_smart_plugin_change } from './smart_plugins.js';
 import * as smart_plugin_updates from './smart_plugin_updates.js';
 
@@ -9,14 +10,14 @@ const {
   commit_staged_plugin_updates,
 } = smart_plugin_updates;
 
-test('Core update module does not expose former Pro updater compatibility APIs', (t) => {
-  t.false(Object.hasOwn(smart_plugin_updates, 'get_matching_installed_pro_server_item'));
-  t.false(Object.hasOwn(smart_plugin_updates, 'should_auto_update_installed_plugin'));
-  t.false(Object.hasOwn(smart_plugin_updates, 'update_installed_smart_plugins'));
-  t.false(Object.hasOwn(smart_plugin_updates, 'update_all_installed_entitled_pro_plugins'));
+test('Core update module does not expose former Pro updater compatibility APIs', () => {
+  assert.equal(Object.hasOwn(smart_plugin_updates, 'get_matching_installed_pro_server_item'), false);
+  assert.equal(Object.hasOwn(smart_plugin_updates, 'should_auto_update_installed_plugin'), false);
+  assert.equal(Object.hasOwn(smart_plugin_updates, 'update_installed_smart_plugins'), false);
+  assert.equal(Object.hasOwn(smart_plugin_updates, 'update_all_installed_entitled_pro_plugins'), false);
 });
 
-test('collect_installed_smart_plugin_updates respects installed track and Pro entitlement', (t) => {
+test('collect_installed_smart_plugin_updates respects installed track and Pro entitlement', () => {
   const updates = collect_installed_smart_plugin_updates({
     installed_manifests: {
       'smart-connections': {
@@ -104,7 +105,7 @@ test('collect_installed_smart_plugin_updates respects installed track and Pro en
     ],
   });
 
-  t.deepEqual(
+  assert.deepEqual(
     updates.map((update) => ({
       plugin_id: update.plugin_id,
       item_type: update.item_type,
@@ -130,7 +131,7 @@ test('collect_installed_smart_plugin_updates respects installed track and Pro en
   );
 });
 
-test('pending installed version prevents the same update from being offered again', (t) => {
+test('pending installed version prevents the same update from being offered again', () => {
   const updates = collect_installed_smart_plugin_updates({
     installed_manifests: {
       'smart-connections': {
@@ -157,10 +158,10 @@ test('pending installed version prevents the same update from being offered agai
     ],
   });
 
-  t.deepEqual(updates, []);
+  assert.deepEqual(updates, []);
 });
 
-test('read-only update check emits one deduplicated Store-opening notification', async (t) => {
+test('read-only update check emits one deduplicated Store-opening notification', async () => {
   const emitted_events = [];
   const env = create_env({ emitted_events });
   env.obsidian_app.plugins.manifests = {
@@ -190,22 +191,22 @@ test('read-only update check emits one deduplicated Store-opening notification',
   const first_updates = await check_for_smart_plugin_updates(env, params);
   const second_updates = await check_for_smart_plugin_updates(env, params);
 
-  t.is(first_updates.length, 1);
-  t.is(second_updates.length, 1);
+  assert.equal(first_updates.length, 1);
+  assert.equal(second_updates.length, 1);
   const notice_events = emitted_events.filter(({ event_key }) => {
     return event_key === 'smart_plugins:updates_available';
   });
-  t.is(notice_events.length, 1);
-  t.is(notice_events[0].event.btn_text, 'Open Plugin Store');
-  t.is(notice_events[0].event.btn_event_key, 'smart_plugins:browse');
-  t.true(notice_events[0].event.message.includes('may cause compatibility issues'));
+  assert.equal(notice_events.length, 1);
+  assert.equal(notice_events[0].event.btn_text, 'Open Plugin Store');
+  assert.equal(notice_events[0].event.btn_event_key, 'smart_plugins:browse');
+  assert.equal(notice_events[0].event.message.includes('may cause compatibility issues'), true);
 });
 
-test('check_for_smart_plugin_updates fails closed for an invalid authenticated update request', async (t) => {
+test('check_for_smart_plugin_updates fails closed for an invalid authenticated update request', async () => {
   const emitted_events = [];
   const env = create_env({ emitted_events });
 
-  const error = await t.throwsAsync(() => {
+  await assert.rejects(() => {
     return check_for_smart_plugin_updates(env, {
       token: 'expired-token',
       notify: false,
@@ -219,31 +220,28 @@ test('check_for_smart_plugin_updates fails closed for an invalid authenticated u
         };
       },
     });
-  });
-
-  t.is(error.code, 'smart_plugins_unauthorized');
-  t.true(emitted_events.some(({ event_key }) => {
+  }, { code: 'smart_plugins_unauthorized' });
+  assert.equal(emitted_events.some(({ event_key }) => {
     return event_key === 'pro_plugins:oauth_token_rejected';
-  }));
+  }), true);
 });
 
-test('a strict check cannot treat a server outage as a verified empty set', async (t) => {
+test('a strict check cannot treat a server outage as a verified empty set', async () => {
   const env = create_env();
   const previous = [{ plugin_id: 'smart-context', item_type: 'pro' }];
   env.smart_plugin_updates = previous;
-  const error = await t.throwsAsync(check_for_smart_plugin_updates(env, {
+  await assert.rejects(check_for_smart_plugin_updates(env, {
     require_server_catalog: true,
     fetch_server_plugin_list_fn: () => ({ status: 503 }),
-  }));
-  t.is(error.code, 'smart_plugins_catalog_unavailable');
-  t.is(env.smart_plugin_updates, previous);
+  }), { code: 'smart_plugins_catalog_unavailable' });
+  assert.equal(env.smart_plugin_updates, previous);
 });
 
-test('the shared writer publishes each managed manifest after both payloads', async (t) => {
+test('the shared writer publishes each managed manifest after both payloads', async () => {
   const { params, operations } = create_commit();
   const verify = await commit_staged_plugin_updates(params);
   await verify();
-  t.deepEqual(operations, [
+  assert.deepEqual(operations, [
     'write:.obsidian/plugins/smart-lookup/main.js',
     'write:.obsidian/plugins/smart-lookup/styles.css',
     'write:.obsidian/plugins/smart-lookup/manifest.json',
@@ -253,12 +251,12 @@ test('the shared writer publishes each managed manifest after both payloads', as
   ]);
   for (const { update } of params.staged_updates) {
     const path = '.obsidian/plugins/' + update.plugin_id + '/manifest.json';
-    t.is(JSON.parse(params.adapter.files.get(path)).version, update.version);
+    assert.equal(JSON.parse(params.adapter.files.get(path)).version, update.version);
   }
 });
 
 for (const fault of ['mismatched manifest', 'missing script', 'duplicate file']) {
-  test('preflight rejects a second target with a ' + fault + ' before the first write', async (t) => {
+  test('preflight rejects a second target with a ' + fault + ' before the first write', async () => {
     const { params, operations, initial_files } = create_commit();
     const { files } = params.staged_updates[1];
     if (fault === 'mismatched manifest') {
@@ -268,112 +266,107 @@ for (const fault of ['mismatched manifest', 'missing script', 'duplicate file'])
     } else {
       files.push(files[1]);
     }
-    const error = await t.throwsAsync(commit_staged_plugin_updates(params));
-    t.false(error.write_started);
-    t.deepEqual(operations, []);
-    t.deepEqual(Object.fromEntries(params.adapter.files), initial_files);
+    await assert.rejects(commit_staged_plugin_updates(params), { write_started: false });
+    assert.deepEqual(operations, []);
+    assert.deepEqual(Object.fromEntries(params.adapter.files), initial_files);
   });
 }
 
-test('a stale installed index cannot recreate either missing required file', async (t) => {
+test('a stale installed index cannot recreate either missing required file', async () => {
   for (const name of ['main.js', 'manifest.json']) {
     const { params, operations } = create_commit();
     params.adapter.files.delete('.obsidian/plugins/smart-context/' + name);
     const before = new Map(params.adapter.files);
-    const error = await t.throwsAsync(commit_staged_plugin_updates(params));
-    t.false(error.write_started);
-    t.deepEqual(operations, []);
-    t.deepEqual(params.adapter.files, before);
+    await assert.rejects(commit_staged_plugin_updates(params), { write_started: false });
+    assert.deepEqual(operations, []);
+    assert.deepEqual(params.adapter.files, before);
   }
 });
 
-test('a changed installed version on the last target aborts before publishing any release', async (t) => {
+test('a changed installed version on the last target aborts before publishing any release', async () => {
   const { params, operations } = create_commit();
   const path = '.obsidian/plugins/smart-context/manifest.json';
   const current = JSON.parse(params.adapter.files.get(path));
   current.version = '3.0.1';
   params.adapter.files.set(path, JSON.stringify(current));
-  const error = await t.throwsAsync(commit_staged_plugin_updates(params));
-  t.false(error.write_started);
-  t.deepEqual(operations, []);
-  t.deepEqual(JSON.parse(params.adapter.files.get(path)), current);
+  await assert.rejects(commit_staged_plugin_updates(params), { write_started: false });
+  assert.deepEqual(operations, []);
+  assert.deepEqual(JSON.parse(params.adapter.files.get(path)), current);
 });
 
-test('the selection guard can stop publication and restore an earlier target', async (t) => {
+test('the selection guard can stop publication and restore an earlier target', async () => {
   const { params, operations, initial_files } = create_commit();
-  const error = await t.throwsAsync(commit_staged_plugin_updates({
+  await assert.rejects(commit_staged_plugin_updates({
     ...params,
     assert_current() {
       if (operations.includes('write:.obsidian/plugins/smart-lookup/manifest.json')) {
         throw new Error('Selection changed');
       }
     },
-  }));
-  t.is(error.message, 'Selection changed');
-  t.is(error.plugin_id, 'smart-context');
-  t.true(error.rollback_succeeded);
-  t.false(operations.some(operation => operation.includes('smart-context')));
-  t.deepEqual(Object.fromEntries(params.adapter.files), initial_files);
+  }), {
+    message: 'Selection changed',
+    plugin_id: 'smart-context',
+    rollback_succeeded: true,
+  });
+  assert.equal(operations.some(operation => operation.includes('smart-context')), false);
+  assert.deepEqual(Object.fromEntries(params.adapter.files), initial_files);
 });
 
-test('a write failure restores earlier files and removes only newly written files', async (t) => {
+test('a write failure restores earlier files and removes only newly written files', async () => {
   const { params } = create_commit(({ file_path }) => file_path === '.obsidian/plugins/smart-context/styles.css');
   params.adapter.files.delete('.obsidian/plugins/smart-lookup/styles.css');
   params.adapter.files.set('.obsidian/plugins/smart-lookup/data.json', 'settings');
   const before = new Map(params.adapter.files);
-  const error = await t.throwsAsync(commit_staged_plugin_updates(params));
-  t.true(error.write_started);
-  t.is(error.plugin_id, 'smart-context');
-  t.is(error.file_name, 'styles.css');
-  t.true(error.rollback_succeeded);
-  t.deepEqual(params.adapter.files, before);
+  await assert.rejects(commit_staged_plugin_updates(params), {
+    write_started: true,
+    plugin_id: 'smart-context',
+    file_name: 'styles.css',
+    rollback_succeeded: true,
+  });
+  assert.deepEqual(params.adapter.files, before);
 });
 
-test('a sync edit during manifest publication survives rollback and prevents success', async (t) => {
+test('a sync edit during manifest publication survives rollback and prevents success', async () => {
   const script = '.obsidian/plugins/smart-lookup/main.js';
   const { params, initial_files } = create_commit(({ file_path, text, files }) => {
     if (file_path === '.obsidian/plugins/smart-context/manifest.json' && text !== initial_files[file_path]) {
       files.set(script, 'external script');
     }
   });
-  const error = await t.throwsAsync(commit_staged_plugin_updates(params));
-  t.true(error.write_started);
-  t.false(error.rollback_succeeded);
-  t.deepEqual(Object.fromEntries(params.adapter.files), { ...initial_files, [script]: 'external script' });
+  await assert.rejects(commit_staged_plugin_updates(params), { write_started: true, rollback_succeeded: false });
+  assert.deepEqual(Object.fromEntries(params.adapter.files), { ...initial_files, [script]: 'external script' });
 });
 
-test('rollback failure locks later mutations and reports recovery required', async (t) => {
+test('rollback failure locks later mutations and reports recovery required', async t => {
   const { params, initial_files } = create_commit(({ file_path, text }) => {
     if (file_path.endsWith('/styles.css')) return true;
     return file_path.endsWith('/main.js') && text === initial_files[file_path];
   });
   const env = create_env();
-  const error = await t.throwsAsync(with_smart_plugin_change(env, () => commit_staged_plugin_updates(params)));
-  t.false(error.rollback_succeeded);
-  t.true(env.smart_plugins_recovery_required);
-  const blocked = await t.throwsAsync(with_smart_plugin_change(env, () => t.fail('unverified change')));
-  t.regex(blocked.message, /Reload Obsidian/);
+  await assert.rejects(with_smart_plugin_change(env, () => commit_staged_plugin_updates(params)), { rollback_succeeded: false });
+  assert.equal(env.smart_plugins_recovery_required, true);
+  const change = t.mock.fn();
+  await assert.rejects(with_smart_plugin_change(env, change), { message: /Reload Obsidian/ });
+  assert.equal(change.mock.callCount(), 0);
 });
 
-test('post-discovery verification detects a changed file without overwriting it', async (t) => {
+test('post-discovery verification detects a changed file without overwriting it', async () => {
   const { params } = create_commit();
   const verify = await commit_staged_plugin_updates(params);
   const path = '.obsidian/plugins/smart-lookup/main.js';
   params.adapter.files.set(path, 'new script from sync');
-  const error = await t.throwsAsync(verify());
-  t.is(error.plugin_id, 'smart-lookup');
-  t.is(error.file_name, 'main.js');
-  t.is(params.adapter.files.get(path), 'new script from sync');
+  await assert.rejects(verify(), { plugin_id: 'smart-lookup', file_name: 'main.js' });
+  assert.equal(params.adapter.files.get(path), 'new script from sync');
 });
 
-test('build_update_available_message warns about compatibility risk', (t) => {
+test('build_update_available_message warns about compatibility risk', () => {
   const message = build_update_available_message([
     { name: 'Connections Pro' },
     { name: 'Context Pro' },
   ]);
 
-  t.true(message.includes('2 Smart Plugins have updates available'));
-  t.true(message.includes('may cause compatibility issues'));
+  assert.equal(message.includes('2 Smart Plugins have updates available'), true);
+  assert.equal(message.includes('may cause compatibility issues'), true);
 });
 
 function create_env({ emitted_events = [] } = {}) {

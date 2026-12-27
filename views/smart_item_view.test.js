@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
@@ -133,23 +134,23 @@ function create_fixture(before_constructor) {
   };
 }
 
-test('unclaimed Escape stays in the active main view without preventing local behavior', (t) => {
+test('unclaimed Escape stays in the active main view without preventing local behavior', () => {
   const f = create_fixture(), button = f.doc.createElement('button'); f.content.append(button);
   for (const target of [button, f.content, f.container, f.doc.body]) {
     target.focus();
     const event = keydown(target);
-    t.true(event.propagation_stopped); t.false(event.defaultPrevented);
-    t.falsy(event.immediate_stopped);
-    t.is(f.doc.native_escapes, 0); t.is(f.doc.activeElement, target);
+    assert.equal(event.propagation_stopped, true); assert.equal(event.defaultPrevented, false);
+    assert.ok(!event.immediate_stopped);
+    assert.equal(f.doc.native_escapes, 0); assert.equal(f.doc.activeElement, target);
     keydown(target, { repeat: true });
-    t.is(f.doc.native_escapes, 0);
+    assert.equal(f.doc.native_escapes, 0);
   }
   button.focus();
   keydown({ nodeType: 3, ownerDocument: f.doc, parentElement: button });
-  t.is(f.doc.native_escapes, 0);
+  assert.equal(f.doc.native_escapes, 0);
 });
 
-test('inputs, locked contenteditables and input roles retain native Escape', (t) => {
+test('inputs, locked contenteditables and input roles retain native Escape', () => {
   const f = create_fixture();
   const inputs = ['input', 'textarea', 'select'].map((tag) => f.doc.createElement(tag));
   inputs[0].disabled = true;
@@ -162,22 +163,22 @@ test('inputs, locked contenteditables and input roles retain native Escape', (t)
     target.focus();
     const before = f.doc.native_escapes;
     const event = keydown(target);
-    t.falsy(event.propagation_stopped); t.is(f.doc.native_escapes, before + 1);
+    assert.ok(!event.propagation_stopped); assert.equal(f.doc.native_escapes, before + 1);
   }
 });
 
-test('modified keys, composition and already handled Escape are left alone', (t) => {
+test('modified keys, composition and already handled Escape are left alone', () => {
   const f = create_fixture(); f.content.focus();
   for (const options of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { shiftKey: true }, { key: 'Enter' }, { isComposing: true }, { keyCode: 229 }, { defaultPrevented: true }]) {
     const event = keydown(f.content, options);
-    t.falsy(event.propagation_stopped);
+    assert.ok(!event.propagation_stopped);
   }
-  t.deepEqual(f.doc.window_keys, ['Escape', 'Escape', 'Escape', 'Escape', 'Enter', 'Escape', 'Escape']);
+  assert.deepEqual(f.doc.window_keys, ['Escape', 'Escape', 'Escape', 'Escape', 'Enter', 'Escape', 'Escape']);
 });
 
-test('unrelated controls, inactive views and unfocused windows keep their native behavior', (t) => {
+test('unrelated controls, inactive views and unfocused windows keep their native behavior', () => {
   const f = create_fixture(), other = f.doc.createElement('button'); f.doc.body.append(other);
-  other.focus(); keydown(other); t.is(f.doc.native_escapes, 1);
+  other.focus(); keydown(other); assert.equal(f.doc.native_escapes, 1);
   for (const change of [
     () => { f.app.workspace.activeLeaf = {}; },
     () => { f.leaf.view = {}; },
@@ -188,13 +189,13 @@ test('unrelated controls, inactive views and unfocused windows keep their native
     f.app.workspace.activeLeaf = f.leaf; f.leaf.view = f.view; f.doc.focused = true; f.doc.body.focus();
     change();
     const before = f.doc.native_escapes;
-    keydown(f.doc.body); t.is(f.doc.native_escapes, before + 1);
+    keydown(f.doc.body); assert.equal(f.doc.native_escapes, before + 1);
   }
   const foreign = create_document(); keydown(foreign.body);
-  t.is(foreign.native_escapes, 1);
+  assert.equal(foreign.native_escapes, 1);
 });
 
-test('native editor and menu handlers retain priority before the document fallback', (t) => {
+test('native editor and menu handlers retain priority before the document fallback', () => {
   const f = create_fixture(), editor = f.doc.createElement('div');
   editor.setAttribute('contenteditable', 'plaintext-only'); f.content.append(editor); editor.focus();
   let cancellations = 0;
@@ -204,30 +205,30 @@ test('native editor and menu handlers retain priority before the document fallba
   };
   f.doc.defaultView.addEventListener('keydown', cancel_edit, true);
   keydown(editor);
-  t.is(cancellations, 1); t.is(f.doc.native_escapes, 0);
+  assert.equal(cancellations, 1); assert.equal(f.doc.native_escapes, 0);
   keydown(f.content, { repeat: true }); keydown(f.content);
-  t.is(cancellations, 1); t.is(f.doc.native_escapes, 0);
+  assert.equal(cancellations, 1); assert.equal(f.doc.native_escapes, 0);
   f.doc.defaultView.removeEventListener('keydown', cancel_edit, true);
   let dismissed = 0;
   f.doc.defaultView.addEventListener('keydown', (event) => { dismissed++; event.preventDefault(); }, true);
   const event = keydown(f.content);
-  t.is(dismissed, 1); t.true(event.defaultPrevented); t.falsy(event.propagation_stopped);
-  t.is(f.doc.native_escapes, 0);
+  assert.equal(dismissed, 1); assert.equal(event.defaultPrevented, true); assert.ok(!event.propagation_stopped);
+  assert.equal(f.doc.native_escapes, 0);
 });
 
-test('dialog, menu and suggestion controls retain their existing dismissal route', (t) => {
+test('dialog, menu and suggestion controls retain their existing dismissal route', () => {
   const f = create_fixture();
   for (const role of ['dialog', 'alertdialog', 'menu', 'listbox']) {
     const overlay = f.doc.createElement('div'); overlay.setAttribute('role', role);
     const button = f.doc.createElement('button'); overlay.append(button); f.content.append(overlay); button.focus();
     const before = f.doc.native_escapes;
     const event = keydown(button);
-    t.falsy(event.propagation_stopped); t.is(f.doc.native_escapes, before + 1);
+    assert.ok(!event.propagation_stopped); assert.equal(f.doc.native_escapes, before + 1);
     overlay.remove();
   }
 });
 
-test('document handlers still run before or after the shared fallback', (t) => {
+test('document handlers still run before or after the shared fallback', () => {
   for (const before of [true, false]) {
     let local_escapes = 0;
     const local_handler = (event) => {
@@ -237,35 +238,35 @@ test('document handlers still run before or after the shared fallback', (t) => {
     const f = create_fixture(before ? (doc) => doc.addEventListener('keydown', local_handler) : undefined);
     if (!before) f.doc.addEventListener('keydown', local_handler);
     f.content.focus(); keydown(f.content);
-    t.is(local_escapes, 1); t.is(f.doc.native_escapes, 0);
+    assert.equal(local_escapes, 1); assert.equal(f.doc.native_escapes, 0);
   }
 });
 
-test('live pane placement preserves sidebars and rebinds across popout migration', (t) => {
+test('live pane placement preserves sidebars and rebinds across popout migration', () => {
   const f = create_fixture(); f.content.focus();
   for (const sidebar of [f.left, f.right]) {
     f.set_branch(sidebar); keydown(f.content);
   }
-  t.is(f.doc.native_escapes, 2);
-  f.set_branch(f.root); keydown(f.content); t.is(f.doc.native_escapes, 2);
+  assert.equal(f.doc.native_escapes, 2);
+  f.set_branch(f.root); keydown(f.content); assert.equal(f.doc.native_escapes, 2);
   const popout_doc = create_document();
   f.migrate(popout_doc); popout_doc.body.focus(); keydown(popout_doc.body);
-  t.is(popout_doc.native_escapes, 0); t.is(f.doc.count('keydown'), 0);
-  t.is(popout_doc.count('keydown'), 1);
-  keydown(f.doc.body); t.is(f.doc.native_escapes, 3);
+  assert.equal(popout_doc.native_escapes, 0); assert.equal(f.doc.count('keydown'), 0);
+  assert.equal(popout_doc.count('keydown'), 1);
+  keydown(f.doc.body); assert.equal(f.doc.native_escapes, 3);
   f.migrate(f.doc); f.doc.body.focus(); keydown(f.doc.body);
-  t.is(f.doc.native_escapes, 3); t.is(popout_doc.count('keydown'), 0);
-  t.is(f.doc.count('keydown'), 1); t.is(f.container.migration_count(), 1);
+  assert.equal(f.doc.native_escapes, 3); assert.equal(popout_doc.count('keydown'), 0);
+  assert.equal(f.doc.count('keydown'), 1); assert.equal(f.container.migration_count(), 1);
 });
 
-test('disposal removes this view listener and migration hook without touching other handlers', (t) => {
+test('disposal removes this view listener and migration hook without touching other handlers', () => {
   const f = create_fixture();
   let other_calls = 0;
   f.doc.addEventListener('keydown', () => { other_calls++; });
   f.content.focus(); keydown(f.content);
-  t.is(f.doc.native_escapes, 0); t.is(other_calls, 1);
+  assert.equal(f.doc.native_escapes, 0); assert.equal(other_calls, 1);
   f.close();
-  t.is(f.doc.count('keydown'), 1); t.is(f.container.migration_count(), 0);
+  assert.equal(f.doc.count('keydown'), 1); assert.equal(f.container.migration_count(), 0);
   keydown(f.doc.body);
-  t.is(other_calls, 2); t.is(f.doc.native_escapes, 1);
+  assert.equal(other_calls, 2); assert.equal(f.doc.native_escapes, 1);
 });

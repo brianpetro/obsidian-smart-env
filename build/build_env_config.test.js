@@ -5,7 +5,8 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { pathToFileURL } from 'url';
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import {
   ACTION_EXPORT_PROPS,
   COMPONENT_EXPORT_PROPS,
@@ -192,28 +193,28 @@ test.before(async () => {
 /** -------------------------------------------------------------------
  * Tests
  * ------------------------------------------------------------------*/
-test('should skip .test.js files', t => {
+test('should skip .test.js files', () => {
   const file = read_generated_config();
-  t.false(file.includes('awesome_block.test.js'));
+  assert.equal(file.includes('awesome_block.test.js'), false);
 });
 
-test('generated config exposes collection and item classes', async t => {
+test('generated config exposes collection and item classes', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const { smart_env_config } = await import(pathToFileURL(mod_path).href);
-  t.is(smart_env_config.collections.notes.name, 'Notes');
-  t.is(smart_env_config.items.awesome_block.class.name, 'AwesomeBlock');
+  assert.equal(smart_env_config.collections.notes.name, 'Notes');
+  assert.equal(smart_env_config.items.awesome_block.class.name, 'AwesomeBlock');
 });
 
-test('items config includes exported, class, and fallback versions', async t => {
+test('items config includes exported, class, and fallback versions', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const cfg = await import(pathToFileURL(mod_path).href);
   const { items } = cfg.smart_env_config;
-  t.is(items.awesome_block.version, '1.0.0');
-  t.is(items.beta_block.version, GENERATED_VERSION);
-  t.is(items.gamma_item.version, '3.2.1');
+  assert.equal(items.awesome_block.version, '1.0.0');
+  assert.equal(items.beta_block.version, GENERATED_VERSION);
+  assert.equal(items.gamma_item.version, '3.2.1');
 });
 
-test('items extras are limited to ITEM_EXPORT_PROPS', async t => {
+test('items extras are limited to ITEM_EXPORT_PROPS', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const cfg = await import(pathToFileURL(mod_path).href);
   const { items } = cfg.smart_env_config;
@@ -222,57 +223,57 @@ test('items extras are limited to ITEM_EXPORT_PROPS', async t => {
   const extra_keys = Object.keys(awesome_block).filter(k => k !== 'class');
 
   extra_keys.forEach(k => {
-    t.true(
-      ITEM_EXPORT_PROPS.includes(k),
+    assert.equal(
+      ITEM_EXPORT_PROPS.includes(k), true,
       `awesome_block extra key ${k} should be listed in ITEM_EXPORT_PROPS`
     );
   });
 
-  t.false(
-    Object.prototype.hasOwnProperty.call(awesome_block, 'debug_meta'),
+  assert.equal(
+    Object.prototype.hasOwnProperty.call(awesome_block, 'debug_meta'), false,
     'awesome_block.debug_meta should not be exposed because it is not whitelisted'
   );
 });
 
-test('component file names are converted to snake_case keys', async t => {
+test('component file names are converted to snake_case keys', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const cfg = await import(pathToFileURL(mod_path).href);
   const { components } = cfg.smart_env_config;
-  t.truthy(components.connections_list_item_v2_settings);
-  t.truthy(components.connections_list_item_v3);
+  assert.ok(components.connections_list_item_v2_settings);
+  assert.ok(components.connections_list_item_v3);
 });
 
-test('components config exposes render function on render property', async t => {
+test('components config exposes render function on render property', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const cfg = await import(pathToFileURL(mod_path).href);
   const { components } = cfg.smart_env_config;
-  t.is(typeof components.env_settings.render, 'function');
-  t.is(typeof components.smart_sources_settings.render, 'function');
+  assert.equal(typeof components.env_settings.render, 'function');
+  assert.equal(typeof components.smart_sources_settings.render, 'function');
 });
 
-test('components config includes settings_config when exported', async t => {
+test('components config includes settings_config when exported', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const cfg = await import(pathToFileURL(mod_path).href);
   const { components } = cfg.smart_env_config;
-  t.deepEqual(components.env_settings.settings_config, { theme: 'dark' });
-  t.false(
+  assert.deepEqual(components.env_settings.settings_config, { theme: 'dark' });
+  assert.equal(
     Object.prototype.hasOwnProperty.call(
       components.smart_sources_settings,
       'settings_config'
-    )
+    ), false
   );
 });
 
-test('components config includes exported, assigned, and fallback versions', async t => {
+test('components config includes exported, assigned, and fallback versions', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const cfg = await import(pathToFileURL(mod_path).href);
   const { components } = cfg.smart_env_config;
-  t.is(components.env_settings.version, '1.0.0');
-  t.is(components.smart_sources_settings.version, GENERATED_VERSION);
-  t.is(components.versioned_render.version, '4.5.6');
+  assert.equal(components.env_settings.version, '1.0.0');
+  assert.equal(components.smart_sources_settings.version, GENERATED_VERSION);
+  assert.equal(components.versioned_render.version, '4.5.6');
 });
 
-test('components extras are limited to COMPONENT_EXPORT_PROPS', async t => {
+test('components extras are limited to COMPONENT_EXPORT_PROPS', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const cfg = await import(pathToFileURL(mod_path).href);
   const { components } = cfg.smart_env_config;
@@ -280,105 +281,105 @@ test('components extras are limited to COMPONENT_EXPORT_PROPS', async t => {
 
   const extra_keys = Object.keys(env_settings).filter(k => k !== 'render');
   extra_keys.forEach(k => {
-    t.true(
-      COMPONENT_EXPORT_PROPS.includes(k),
+    assert.equal(
+      COMPONENT_EXPORT_PROPS.includes(k), true,
       `env_settings extra key ${k} should be listed in COMPONENT_EXPORT_PROPS`
     );
   });
 
   // debug_meta is exported from the file but should not appear on config
-  t.false(
-    Object.prototype.hasOwnProperty.call(env_settings, 'debug_meta'),
+  assert.equal(
+    Object.prototype.hasOwnProperty.call(env_settings, 'debug_meta'), false,
     'env_settings.debug_meta should not be exposed because it is not whitelisted'
   );
 });
 
-test('actions config stores action export on action property', async t => {
+test('actions config stores action export on action property', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const cfg = await import(pathToFileURL(mod_path).href);
   const { actions } = cfg.smart_env_config;
-  t.is(typeof actions.publish.action, 'function');
-  t.is(typeof actions.log.action, 'function');
+  assert.equal(typeof actions.publish.action, 'function');
+  assert.equal(typeof actions.log.action, 'function');
 });
 
-test('actions config includes settings_config when exported', async t => {
+test('actions config includes settings_config when exported', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const cfg = await import(pathToFileURL(mod_path).href);
   const { publish } = cfg.smart_env_config.actions;
-  t.deepEqual(publish.settings_config, { foo: 'bar' });
+  assert.deepEqual(publish.settings_config, { foo: 'bar' });
 });
 
-test('actions config includes default_settings when exported', async t => {
+test('actions config includes default_settings when exported', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const cfg = await import(pathToFileURL(mod_path).href);
   const { publish } = cfg.smart_env_config.actions;
-  t.deepEqual(publish.default_settings, { baz: 'qux' });
+  assert.deepEqual(publish.default_settings, { baz: 'qux' });
 });
 
-test('actions config includes display metadata when exported', async t => {
+test('actions config includes display metadata when exported', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const cfg = await import(pathToFileURL(mod_path).href);
   const { publish, log } = cfg.smart_env_config.actions;
-  t.is(publish.display_name, 'Publish Action');
-  t.is(publish.display_description, 'Send a note to publish');
-  t.false(Object.prototype.hasOwnProperty.call(log, 'display_name'));
-  t.false(Object.prototype.hasOwnProperty.call(log, 'display_description'));
+  assert.equal(publish.display_name, 'Publish Action');
+  assert.equal(publish.display_description, 'Send a note to publish');
+  assert.equal(Object.prototype.hasOwnProperty.call(log, 'display_name'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(log, 'display_description'), false);
 });
 
-test('actions config includes canonical tool metadata when exported', async t => {
+test('actions config includes canonical tool metadata when exported', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const cfg = await import(pathToFileURL(mod_path).href);
   const { launch } = cfg.smart_env_config.actions;
 
-  t.deepEqual(launch.tool, {
+  assert.deepEqual(launch.tool, {
     name: 'smart_launch',
   });
-  t.deepEqual(launch.action_scope, {
+  assert.deepEqual(launch.action_scope, {
     type: 'env',
   });
-  t.deepEqual(launch.input_schema, {
+  assert.deepEqual(launch.input_schema, {
     type: 'object',
     properties: {},
   });
-  t.deepEqual(launch.output_schema, {
+  assert.deepEqual(launch.output_schema, {
     type: 'string',
   });
-  t.false(Object.prototype.hasOwnProperty.call(launch, 'cli'));
+  assert.equal(Object.prototype.hasOwnProperty.call(launch, 'cli'), false);
 });
 
-test('actions config includes commands when exported', async t => {
+test('actions config includes commands when exported', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const cfg = await import(pathToFileURL(mod_path).href);
   const { launch } = cfg.smart_env_config.actions;
-  t.is(typeof launch.commands.launch.register_when, 'function');
+  assert.equal(typeof launch.commands.launch.register_when, 'function');
 });
 
-test('actions config includes scoped hotkeys when exported', async t => {
+test('actions config includes scoped hotkeys when exported', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const cfg = await import(pathToFileURL(mod_path).href);
-  t.deepEqual(cfg.smart_env_config.actions.launch.scoped_hotkeys, {
+  assert.deepEqual(cfg.smart_env_config.actions.launch.scoped_hotkeys, {
     'inbox:review': [{ modifiers: ['Mod'], key: 'ArrowDown' }],
   });
 });
 
-test('actions config includes ribbon icons when exported', async t => {
+test('actions config includes ribbon icons when exported', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const cfg = await import(pathToFileURL(mod_path).href);
   const { launch } = cfg.smart_env_config.actions;
-  t.is(launch.ribbon_icons.launch.icon_name, 'rocket');
-  t.is(typeof launch.ribbon_icons.launch.register_when, 'function');
+  assert.equal(launch.ribbon_icons.launch.icon_name, 'rocket');
+  assert.equal(typeof launch.ribbon_icons.launch.register_when, 'function');
 });
 
-test('actions config includes exported, assigned, and fallback versions', async t => {
+test('actions config includes exported, assigned, and fallback versions', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const cfg = await import(pathToFileURL(mod_path).href);
   const { actions } = cfg.smart_env_config;
-  t.is(actions.publish.version, '1.0.0');
-  t.is(actions.log.version, GENERATED_VERSION);
-  t.is(actions.assigned_action.version, '7.8.9');
+  assert.equal(actions.publish.version, '1.0.0');
+  assert.equal(actions.log.version, GENERATED_VERSION);
+  assert.equal(actions.assigned_action.version, '7.8.9');
 });
 
-test('actions extras are limited to ACTION_EXPORT_PROPS', async t => {
+test('actions extras are limited to ACTION_EXPORT_PROPS', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const cfg = await import(pathToFileURL(mod_path).href);
   const { actions } = cfg.smart_env_config;
@@ -387,112 +388,112 @@ test('actions extras are limited to ACTION_EXPORT_PROPS', async t => {
   const extra_keys = Object.keys(publish).filter(k => k !== 'action');
 
   extra_keys.forEach(k => {
-    t.true(
-      ACTION_EXPORT_PROPS.includes(k),
+    assert.equal(
+      ACTION_EXPORT_PROPS.includes(k), true,
       `publish extra key ${k} should be listed in ACTION_EXPORT_PROPS`
     );
   });
 
   // debug_flag is exported from the action file but should not appear on config
-  t.false(
-    Object.prototype.hasOwnProperty.call(publish, 'debug_flag'),
+  assert.equal(
+    Object.prototype.hasOwnProperty.call(publish, 'debug_flag'), false,
     'publish.debug_flag should not be exposed because it is not whitelisted'
   );
 });
 
-test('actions nested folders are snake_cased in config', async t => {
+test('actions nested folders are snake_cased in config', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const cfg = await import(pathToFileURL(mod_path).href);
   const { actions } = cfg.smart_env_config;
-  t.is(typeof actions.smart_sources_sync.action, 'function');
+  assert.equal(typeof actions.smart_sources_sync.action, 'function');
 });
 
-test('action filenames are sanitized to snake_case keys', async t => {
+test('action filenames are sanitized to snake_case keys', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const cfg = await import(pathToFileURL(mod_path).href);
   const { actions } = cfg.smart_env_config;
-  t.is(typeof actions.rank_connections.action, 'function');
-  t.is(typeof actions.connections_list_pre_process.action, 'function');
+  assert.equal(typeof actions.rank_connections.action, 'function');
+  assert.equal(typeof actions.connections_list_pre_process.action, 'function');
 });
 
-test('modules are collected and exposed on config', async t => {
+test('modules are collected and exposed on config', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const cfg = await import(pathToFileURL(mod_path).href);
   const { modules } = cfg.smart_env_config;
-  t.truthy(modules.activity_feed);
-  t.is(modules.activity_feed.key, 'activity_feed');
-  t.is(typeof modules.activity_feed.init, 'function');
-  t.truthy(modules.config_guide);
-  t.is(modules.config_guide.key, 'config_guide');
-  t.is(typeof modules.config_guide.bootstrap, 'function');
-  t.truthy(modules.zeta_monitor);
-  t.is(typeof modules.zeta_monitor.init, 'function');
+  assert.ok(modules.activity_feed);
+  assert.equal(modules.activity_feed.key, 'activity_feed');
+  assert.equal(typeof modules.activity_feed.init, 'function');
+  assert.ok(modules.config_guide);
+  assert.equal(modules.config_guide.key, 'config_guide');
+  assert.equal(typeof modules.config_guide.bootstrap, 'function');
+  assert.ok(modules.zeta_monitor);
+  assert.equal(typeof modules.zeta_monitor.init, 'function');
 });
 
-test('generated config keys are sorted lexicographically', async t => {
+test('generated config keys are sorted lexicographically', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const { smart_env_config } = await import(pathToFileURL(mod_path).href);
   for (const group of ['collections', 'items', 'modules', 'components', 'actions']) {
     const keys = Object.keys(smart_env_config[group]);
-    t.deepEqual(keys, [...keys].sort(), group);
+    assert.deepEqual(keys, [...keys].sort(), group);
   }
 });
 
-test('actions include pre_process export when provided', async t => {
+test('actions include pre_process export when provided', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const cfg = await import(pathToFileURL(mod_path).href);
   const { pre_process } = cfg.smart_env_config.actions.connections_list_pre_process;
-  t.is(typeof pre_process, 'function');
-  t.is(pre_process(), 'prep');
+  assert.equal(typeof pre_process, 'function');
+  assert.equal(pre_process(), 'prep');
 });
-test('components only expose metadata exports defined by COMPONENT_EXPORT_PROPS', async t => {
+test('components only expose metadata exports defined by COMPONENT_EXPORT_PROPS', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const cfg = await import(pathToFileURL(mod_path).href);
   const { components } = cfg.smart_env_config;
 
   const debug_component = components.debug_dashboard;
-  t.truthy(debug_component);
+  assert.ok(debug_component);
 
   /* render should always be present */
-  t.is(typeof debug_component.render, 'function');
+  assert.equal(typeof debug_component.render, 'function');
 
   /* settings_config is in COMPONENT_EXPORT_PROPS and is exported, so it appears */
-  t.deepEqual(debug_component.settings_config, { mode: 'debug' });
+  assert.deepEqual(debug_component.settings_config, { mode: 'debug' });
 
   /* debug_label is exported from the component file but NOT in COMPONENT_EXPORT_PROPS,
      so it must NOT appear on the config object */
-  t.false(
+  assert.equal(
     Object.prototype.hasOwnProperty.call(
       debug_component,
       'debug_label'
-    )
+    ), false
   );
 });
 
-test('actions only expose metadata exports defined by ACTION_EXPORT_PROPS', async t => {
+test('actions only expose metadata exports defined by ACTION_EXPORT_PROPS', async () => {
   const mod_path = path.join(tmp_root, 'smart_env.config.js');
   const cfg = await import(pathToFileURL(mod_path).href);
   const { actions } = cfg.smart_env_config;
 
   const track_action = actions.track;
-  t.truthy(track_action);
+  assert.ok(track_action);
 
   /* action should always be present */
-  t.is(typeof track_action.action, 'function');
+  assert.equal(typeof track_action.action, 'function');
 
   /* display_name is in ACTION_EXPORT_PROPS and is exported, so it appears */
-  t.is(track_action.display_name, 'Track Action');
+  assert.equal(track_action.display_name, 'Track Action');
 
   /* internal_flag is exported from the action file but NOT in ACTION_EXPORT_PROPS,
      so it must NOT appear on the config object */
-  t.false(
+  assert.equal(
     Object.prototype.hasOwnProperty.call(
       track_action,
       'internal_flag'
-    )
+    ), false
   );
 });
-test.after.always(() => {
+test.after(() => {
   fs.rmSync(tmp_root, { recursive: true, force: true });
 });
 

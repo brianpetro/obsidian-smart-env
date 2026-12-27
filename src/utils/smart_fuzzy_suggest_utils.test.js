@@ -1,11 +1,12 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 
 import {
   build_suggest_scope_items,
   should_handle_arrow_left
 } from './smart_fuzzy_suggest_utils.js';
 
-test('build_suggest_scope_items filters missing handlers and uses display_name', (t) => {
+test('build_suggest_scope_items filters missing handlers and uses display_name', () => {
   const updates = [];
   const modal = {
     inputEl: { focus() {} },
@@ -31,13 +32,13 @@ test('build_suggest_scope_items filters missing handlers and uses display_name',
     action_keys: ['add_sources', 'missing_handler'],
   });
 
-  t.is(result.length, 1);
-  t.is(result[0].display, 'Add sources');
+  assert.equal(result.length, 1);
+  assert.equal(result[0].display, 'Add sources');
   result[0].select_action();
-  t.deepEqual(updates, ['add_sources']);
+  assert.deepEqual(updates, ['add_sources']);
 });
 
-test('build_suggest_scope_items dedupes keys and falls back to key label', (t) => {
+test('build_suggest_scope_items dedupes keys and falls back to key label', () => {
   const modal = {
     env: {
       config: {
@@ -57,13 +58,13 @@ test('build_suggest_scope_items dedupes keys and falls back to key label', (t) =
     action_keys: ['alpha', 'alpha', 'beta'],
   });
 
-  t.deepEqual(
+  assert.deepEqual(
     result.map((item) => item.display),
     ['alpha', 'beta'],
   );
 });
 
-test('should_handle_arrow_left returns false when input has text and is focused', (t) => {
+test('should_handle_arrow_left returns false when input has text and is focused', () => {
   const input_el = {};
   const modal = { inputEl: input_el };
 
@@ -72,10 +73,10 @@ test('should_handle_arrow_left returns false when input has text and is focused'
     input_value: 'has text',
   });
 
-  t.false(result);
+  assert.equal(result, false);
 });
 
-test('should_handle_arrow_left returns true when input is empty', (t) => {
+test('should_handle_arrow_left returns true when input is empty', () => {
   const input_el = {};
   const modal = { inputEl: input_el };
 
@@ -84,10 +85,10 @@ test('should_handle_arrow_left returns true when input is empty', (t) => {
     input_value: '',
   });
 
-  t.true(result);
+  assert.equal(result, true);
 });
 
-test('should_handle_arrow_left returns true when target is not input', (t) => {
+test('should_handle_arrow_left returns true when target is not input', () => {
   const input_el = {};
   const modal = { inputEl: input_el };
 
@@ -96,5 +97,5 @@ test('should_handle_arrow_left returns true when target is not input', (t) => {
     input_value: 'value',
   });
 
-  t.true(result);
+  assert.equal(result, true);
 });

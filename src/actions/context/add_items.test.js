@@ -1,19 +1,17 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { context_add_items } from './add_items.js';
 
-test('context_add_items returns false for missing or empty items', (t) => {
-  const scope = {
-    add_items() {
-      t.fail('add_items should not be called');
-    },
-  };
+test('context_add_items returns false for missing or empty items', t => {
+  const scope = { add_items: t.mock.fn() };
 
-  t.false(context_add_items.call(scope));
-  t.false(context_add_items.call(scope, { items: [] }));
-  t.false(context_add_items.call(scope, { items: 'A.md' }));
+  assert.equal(context_add_items.call(scope), false);
+  assert.equal(context_add_items.call(scope, { items: [] }), false);
+  assert.equal(context_add_items.call(scope, { items: 'A.md' }), false);
+  assert.equal(scope.add_items.mock.callCount(), 0);
 });
 
-test('context_add_items delegates one complete batch and preserves the result', (t) => {
+test('context_add_items delegates one complete batch and preserves the result', () => {
   const items = [
     'A.md',
     { key: 'A.md#Heading' },
@@ -29,6 +27,6 @@ test('context_add_items delegates one complete batch and preserves the result', 
 
   const result = context_add_items.call(scope, { items });
 
-  t.is(received_items, items);
-  t.is(result, expected_result);
+  assert.equal(received_items, items);
+  assert.equal(result, expected_result);
 });

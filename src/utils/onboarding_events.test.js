@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 
 import {
   is_valid_milestone_event,
@@ -29,15 +30,15 @@ function create_env() {
   return env;
 }
 
-test('is_valid_milestone_event checks map membership', (t) => {
+test('is_valid_milestone_event checks map membership', () => {
   const items = { 'events:ok': { milestone: 'OK' } };
 
-  t.true(is_valid_milestone_event('events:ok', { items_by_event_key: items }));
-  t.false(is_valid_milestone_event('events:nope', { items_by_event_key: items }));
-  t.false(is_valid_milestone_event(null, { items_by_event_key: items }));
+  assert.equal(is_valid_milestone_event('events:ok', { items_by_event_key: items }), true);
+  assert.equal(is_valid_milestone_event('events:nope', { items_by_event_key: items }), false);
+  assert.equal(is_valid_milestone_event(null, { items_by_event_key: items }), false);
 });
 
-test('register_first_of_event_notifications emits milestone event immediately for valid first events', (t) => {
+test('register_first_of_event_notifications emits milestone event immediately for valid first events', () => {
   const env = create_env();
   register_first_of_event_notifications(env);
 
@@ -47,15 +48,15 @@ test('register_first_of_event_notifications emits milestone event immediately fo
 
   const milestone_events = env.emitted.filter((event) => event.event_key === 'milestones:first_achieved');
 
-  t.is(milestone_events.length, 1);
-  t.like(milestone_events[0].payload, {
+  assert.equal(milestone_events.length, 1);
+  assert.partialDeepStrictEqual(milestone_events[0].payload, {
     level: 'milestone',
     first_of_event_key: 'sources:import_completed',
     btn_callback: 'milestones_modal:open',
   });
 });
 
-test('register_first_of_event_notifications ignores duplicate first events for the same key', (t) => {
+test('register_first_of_event_notifications ignores duplicate first events for the same key', () => {
   const env = create_env();
   register_first_of_event_notifications(env);
 
@@ -67,10 +68,10 @@ test('register_first_of_event_notifications ignores duplicate first events for t
   });
 
   const milestone_events = env.emitted.filter((event) => event.event_key === 'milestones:first_achieved');
-  t.is(milestone_events.length, 1);
+  assert.equal(milestone_events.length, 1);
 });
 
-test('register_first_of_event_notifications ignores non-checklist events', (t) => {
+test('register_first_of_event_notifications ignores non-checklist events', () => {
   const env = create_env();
   register_first_of_event_notifications(env);
 
@@ -79,10 +80,10 @@ test('register_first_of_event_notifications ignores non-checklist events', (t) =
   });
 
   const milestone_events = env.emitted.filter((event) => event.event_key === 'milestones:first_achieved');
-  t.is(milestone_events.length, 0);
+  assert.equal(milestone_events.length, 0);
 });
 
-test('register_first_of_event_notifications returns a disposer', (t) => {
+test('register_first_of_event_notifications returns a disposer', () => {
   const env = create_env();
   const dispose = register_first_of_event_notifications(env);
 
@@ -92,10 +93,10 @@ test('register_first_of_event_notifications returns a disposer', (t) => {
   });
 
   const milestone_events = env.emitted.filter((event) => event.event_key === 'milestones:first_achieved');
-  t.is(milestone_events.length, 0);
+  assert.equal(milestone_events.length, 0);
 });
 
-test('Retired referral events no longer create milestone notices', (t) => {
+test('Retired referral events no longer create milestone notices', () => {
   const env = create_env();
   register_first_of_event_notifications(env);
 
@@ -103,5 +104,5 @@ test('Retired referral events no longer create milestone notices', (t) => {
     env.events.emit('event_log:first', { first_of_event_key });
   }
 
-  t.false(env.emitted.some((event) => event.event_key === 'milestones:first_achieved'));
+  assert.equal(env.emitted.some((event) => event.event_key === 'milestones:first_achieved'), false);
 });

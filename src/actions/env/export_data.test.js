@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { Modal } from 'obsidian';
 import {
   env_export_data,
@@ -59,7 +60,7 @@ function open_export_modal(env, params = {}) {
   }
 }
 
-test.serial('configured action owns modal, single-file chunked export, progress, and completion lifecycle', async (t) => {
+test('configured action owns modal, single-file chunked export, progress, and completion lifecycle', async () => {
   const env = create_env({
     smart_sources: {
       items: {
@@ -77,20 +78,20 @@ test.serial('configured action owns modal, single-file chunked export, progress,
     event_source: 'menu:env:status_bar_menu:env_export_data',
   });
 
-  t.true(opened);
-  t.truthy(modal);
+  assert.equal(opened, true);
+  assert.ok(modal);
 
   const result = await modal.run_export();
 
-  t.regex(
+  assert.match(
     result.file_path,
     /^smart-env-export-\d{4}-\d{2}-\d{2}T.*\.json$/,
   );
-  t.false(result.file_path.includes(':'));
-  t.is(result.item_count, 3);
-  t.is(result.collection_count, 2);
-  t.is(Object.keys(env.fs.files).length, 1);
-  t.deepEqual(
+  assert.equal(result.file_path.includes(':'), false);
+  assert.equal(result.item_count, 3);
+  assert.equal(result.collection_count, 2);
+  assert.equal(Object.keys(env.fs.files).length, 1);
+  assert.deepEqual(
     JSON.parse(env.fs.files[result.file_path]),
     {
       smart_sources: {
@@ -106,23 +107,23 @@ test.serial('configured action owns modal, single-file chunked export, progress,
       },
     },
   );
-  t.true(env.fs.writes.some((write) => write.method === 'append'));
-  t.is(env.export_progress_state, null);
-  t.is(
+  assert.equal(env.fs.writes.some((write) => write.method === 'append'), true);
+  assert.equal(env.export_progress_state, null);
+  assert.equal(
     env.emitted_events.filter(({ event_key }) => {
       return event_key === 'smart_env:export_progress';
     }).length,
     2,
   );
-  t.true(env.emitted_events.some(({ event_key, event }) => {
+  assert.equal(env.emitted_events.some(({ event_key, event }) => {
     return event_key === 'smart_env:exported'
       && event.event_source === 'menu:env:status_bar_menu:env_export_data'
       && event.file_path === result.file_path
     ;
-  }));
+  }), true);
 });
 
-test.serial('modal renders export progress as a bar without numeric status text', (t) => {
+test('modal renders export progress as a bar without numeric status text', () => {
   const env = create_env({
     smart_blocks: {
       items: {},
@@ -155,14 +156,14 @@ test.serial('modal renders export progress as a bar without numeric status text'
     total: 100,
   });
 
-  t.is(status, 'Exporting Blocks...');
-  t.false(status.includes('25/100'));
-  t.false(modal.progress_el.hidden);
-  t.is(modal.progress_el.value, 25);
-  t.is(progress_attributes['aria-valuenow'], '25');
+  assert.equal(status, 'Exporting Blocks...');
+  assert.equal(status.includes('25/100'), false);
+  assert.equal(modal.progress_el.hidden, false);
+  assert.equal(modal.progress_el.value, 25);
+  assert.equal(progress_attributes['aria-valuenow'], '25');
 });
 
-test.serial('embedding vectors are omitted by default and added when selected', async (t) => {
+test('embedding vectors are omitted by default and added when selected', async () => {
   function create_vector_env() {
     let load_vectors_call_count = 0;
     const env = create_env({
@@ -199,9 +200,9 @@ test.serial('embedding vectors are omitted by default and added when selected', 
     without_vectors_env.fs.files[without_vectors_result.file_path],
   );
 
-  t.false('vec' in without_vectors.smart_sources.items[0]);
-  t.false('vec' in without_vectors.smart_sources.items[0].embeddings.legacy);
-  t.is(without_vectors_env.load_vectors_call_count(), 0);
+  assert.equal('vec' in without_vectors.smart_sources.items[0], false);
+  assert.equal('vec' in without_vectors.smart_sources.items[0].embeddings.legacy, false);
+  assert.equal(without_vectors_env.load_vectors_call_count(), 0);
 
   const with_vectors_env = create_vector_env();
   const with_vectors_modal = open_export_modal(with_vectors_env).modal;
@@ -211,20 +212,20 @@ test.serial('embedding vectors are omitted by default and added when selected', 
     with_vectors_env.fs.files[with_vectors_result.file_path],
   );
 
-  t.deepEqual(with_vectors.smart_sources.items[0].vec, [1, 2, 3]);
-  t.deepEqual(with_vectors.smart_sources.items[0].embeddings.legacy.vec, [9, 9]);
-  t.is(with_vectors_env.load_vectors_call_count(), 1);
+  assert.deepEqual(with_vectors.smart_sources.items[0].vec, [1, 2, 3]);
+  assert.deepEqual(with_vectors.smart_sources.items[0].embeddings.legacy.vec, [9, 9]);
+  assert.equal(with_vectors_env.load_vectors_call_count(), 1);
 });
 
-test.serial('adapter write path removes a partially written file after append failure', async (t) => {
+test('adapter write path removes a partially written file after append failure', async () => {
   const files = {};
   const calls = [];
   const fs = {
     async write() {
-      t.fail('SmartFs write wrapper should not be used when the adapter is available.');
+      calls.push({ method: 'wrapper.write' });
     },
     async append() {
-      t.fail('SmartFs append wrapper should not be used when the adapter is available.');
+      calls.push({ method: 'wrapper.append' });
     },
     adapter: {
       async write(file_path, content) {
@@ -255,26 +256,26 @@ test.serial('adapter write path removes a partially written file after append fa
   console.error = () => {};
 
   try {
-    t.false(await modal.run_export());
+    assert.equal(await modal.run_export(), false);
   } finally {
     console.error = original_console_error;
   }
 
-  t.deepEqual(calls.map(({ method }) => method), [
+  assert.deepEqual(calls.map(({ method }) => method), [
     'write',
     'append',
     'remove',
   ]);
-  t.deepEqual(files, {});
-  t.is(env.export_progress_state, null);
-  t.true(env.emitted_events.some(({ event_key, event }) => {
+  assert.deepEqual(files, {});
+  assert.equal(env.export_progress_state, null);
+  assert.equal(env.emitted_events.some(({ event_key, event }) => {
     return event_key === 'smart_env:export_failed'
       && event.details.includes('append failed')
     ;
-  }));
+  }), true);
 });
 
-test.serial('action and menu reject another export while one is active', (t) => {
+test('action and menu reject another export while one is active', () => {
   const env = create_env({
     smart_sources: { items: {} },
   });
@@ -282,10 +283,10 @@ test.serial('action and menu reject another export while one is active', (t) => 
     active: true,
   };
 
-  t.false(env_export_data.call(env));
-  t.true(
+  assert.equal(env_export_data.call(env), false);
+  assert.equal(
     menus['env:status_bar_menu'].disabled.call({
       scope: env,
-    }),
+    }), true,
   );
 });

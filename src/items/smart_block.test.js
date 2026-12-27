@@ -1,7 +1,8 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { SmartBlock } from './smart_block.js';
 
-test('block membership is attached only through blocks_data writes', t => {
+test('block membership is attached only through blocks_data writes', () => {
   const source = {
     key: 'Notes/Test.md',
     data: {
@@ -36,26 +37,26 @@ test('block membership is attached only through blocks_data writes', t => {
     configurable: true,
   });
 
-  t.is(block.data, block._pending_data);
-  t.deepEqual(source.data.blocks_data, {});
+  assert.equal(block.data, block._pending_data);
+  assert.deepEqual(source.data.blocks_data, {});
 
   block.queue_save();
 
-  t.false(Object.prototype.hasOwnProperty.call(source.data, 'blocks'));
-  t.is(source.data.blocks_data['#Heading'], block.data);
-  t.is(source.data.blocks_data['#Heading'].payload, 'current');
-  t.false(Object.prototype.hasOwnProperty.call(source.data.blocks_data['#Heading'], 'path'));
-  t.false(Object.prototype.hasOwnProperty.call(source.data.blocks_data['#Heading'], 'class_name'));
-  t.true(source._queue_save);
+  assert.equal(Object.prototype.hasOwnProperty.call(source.data, 'blocks'), false);
+  assert.equal(source.data.blocks_data['#Heading'], block.data);
+  assert.equal(source.data.blocks_data['#Heading'].payload, 'current');
+  assert.equal(Object.prototype.hasOwnProperty.call(source.data.blocks_data['#Heading'], 'path'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(source.data.blocks_data['#Heading'], 'class_name'), false);
+  assert.equal(source._queue_save, true);
 
   block.deleted = true;
   block.queue_save();
 
-  t.false(source.has_block('#Heading'));
-  t.false(Object.prototype.hasOwnProperty.call(block.collection.items, 'Notes/Test.md#Heading'));
+  assert.equal(source.has_block('#Heading'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(block.collection.items, 'Notes/Test.md#Heading'), false);
 });
 
-test('pending parsed block data replaces stale source-owned metadata', t => {
+test('pending parsed block data replaces stale source-owned metadata', () => {
   const stale_data = {
     key: 'Notes/Test.md#Heading',
     lines: [1, 2],
@@ -113,24 +114,24 @@ test('pending parsed block data replaces stale source-owned metadata', t => {
 
   const block = new SmartBlock(env, current_data);
 
-  t.is(block.data.size, 24);
-  t.is(block.data.last_read.hash, 'current-hash');
-  t.truthy(block._pending_data);
+  assert.equal(block.data.size, 24);
+  assert.equal(block.data.last_read.hash, 'current-hash');
+  assert.ok(block._pending_data);
 
   block.queue_save();
 
   const stored_data = source.data.blocks_data['#Heading'];
-  t.is(stored_data, block.data);
-  t.deepEqual(stored_data.lines, [1, 3]);
-  t.is(stored_data.size, 24);
-  t.is(stored_data.last_read.hash, 'current-hash');
-  t.false(Object.prototype.hasOwnProperty.call(stored_data, 'embedding'));
-  t.is(block._pending_data, null);
-  t.is(source.data.block_embedding_selection, null);
-  t.true(source._queue_save);
+  assert.equal(stored_data, block.data);
+  assert.deepEqual(stored_data.lines, [1, 3]);
+  assert.equal(stored_data.size, 24);
+  assert.equal(stored_data.last_read.hash, 'current-hash');
+  assert.equal(Object.prototype.hasOwnProperty.call(stored_data, 'embedding'), false);
+  assert.equal(block._pending_data, null);
+  assert.equal(source.data.block_embedding_selection, null);
+  assert.equal(source._queue_save, true);
 });
 
-test('get_should_embed uses the source-level persisted selection', t => {
+test('get_should_embed uses the source-level persisted selection', () => {
   const calls = [];
   const source = {
     data: {
@@ -148,14 +149,14 @@ test('get_should_embed uses the source-level persisted selection', t => {
     _should_embed_cache: null,
   };
 
-  t.true(SmartBlock.prototype.get_should_embed.call(block, { min_chars: 200 }));
-  t.is(source.data.block_embedding_selection, null);
-  t.is(block._should_embed_cache, undefined);
-  t.deepEqual(calls, [{ min_chars: 200 }]);
+  assert.equal(SmartBlock.prototype.get_should_embed.call(block, { min_chars: 200 }), true);
+  assert.equal(source.data.block_embedding_selection, null);
+  assert.equal(block._should_embed_cache, undefined);
+  assert.deepEqual(calls, [{ min_chars: 200 }]);
 
   block.data.should_embed = false;
-  t.false(SmartBlock.prototype.get_should_embed.call(block));
-  t.deepEqual(calls, [
+  assert.equal(SmartBlock.prototype.get_should_embed.call(block), false);
+  assert.deepEqual(calls, [
     { min_chars: 200 },
     { min_chars: undefined },
   ]);

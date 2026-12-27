@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import vm from 'node:vm';
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 
 let WorkerModel;
 
@@ -51,7 +52,7 @@ function create_model(semantic_profile) {
   return model;
 }
 
-test('one configured dtype and revision are used for WebGPU and WASM', async (t) => {
+test('one configured dtype and revision are used for WebGPU and WASM', async () => {
   const model = create_model();
   model.revision = 'test-revision';
   const pipeline_options = [];
@@ -70,13 +71,13 @@ test('one configured dtype and revision are used for WebGPU and WASM', async (t)
   await model.dispose_pipeline();
   await model.load_pipeline('wasm');
 
-  t.deepEqual(JSON.parse(JSON.stringify(pipeline_options)), [
+  assert.deepEqual(JSON.parse(JSON.stringify(pipeline_options)), [
     { device: 'webgpu', dtype: 'auto', revision: 'test-revision' },
     { device: 'wasm', dtype: 'auto', revision: 'test-revision' },
   ]);
 });
 
-test('WebGPU load failure falls back once to v4 WASM', async (t) => {
+test('WebGPU load failure falls back once to v4 WASM', async () => {
   const model = new WorkerModel({
     model_key: 'test/model',
     dtype: 'auto',
@@ -91,15 +92,15 @@ test('WebGPU load failure falls back once to v4 WASM', async (t) => {
 
   await model.load();
 
-  t.deepEqual(attempts, [
+  assert.deepEqual(attempts, [
     { device: 'webgpu', dtype: 'auto' },
     { device: 'wasm', dtype: 'auto' },
   ]);
-  t.is(model.active_config_key, 'wasm_auto');
-  t.false(model.use_gpu);
+  assert.equal(model.active_config_key, 'wasm_auto');
+  assert.equal(model.use_gpu, false);
 });
 
-test('embed batch preserves cardinality when the backend batch size changes', async (t) => {
+test('embed batch preserves cardinality when the backend batch size changes', async () => {
   const model = create_model();
   const processed_inputs = [];
   model.pipeline = async () => [];
@@ -118,17 +119,17 @@ test('embed batch preserves cardinality when the backend batch size changes', as
   }));
   const results = await model.embed_batch(inputs);
 
-  t.deepEqual(processed_inputs, [
+  assert.deepEqual(processed_inputs, [
     inputs.slice(0, 16).map((item) => item.embed_input),
     inputs.slice(16).map((item) => item.embed_input),
   ]);
-  t.deepEqual(
+  assert.deepEqual(
     Array.from(results, (result) => result.tokens),
     inputs.map((item) => Number(item.embed_input)),
   );
 });
 
-test('embed batch returns one positional result for empty inputs', async (t) => {
+test('embed batch returns one positional result for empty inputs', async () => {
   const model = create_model();
   const processed_inputs = [];
   model.pipeline = async () => [];
@@ -146,28 +147,24 @@ test('embed batch returns one positional result for empty inputs', async (t) => 
     { embed_input: 'third' },
   ]);
 
-  t.deepEqual(processed_inputs, ['first', 'third']);
-  t.is(results.length, 3);
-  t.is(results[0].tokens, 5);
-  t.deepEqual(Array.from(results[1].vec), []);
-  t.is(results[1].tokens, 0);
-  t.is(results[1].error, 'Embedding input is empty');
-  t.is(results[2].tokens, 5);
+  assert.deepEqual(processed_inputs, ['first', 'third']);
+  assert.equal(results.length, 3);
+  assert.equal(results[0].tokens, 5);
+  assert.deepEqual(Array.from(results[1].vec), []);
+  assert.equal(results[1].tokens, 0);
+  assert.equal(results[1].error, 'Embedding input is empty');
+  assert.equal(results[2].tokens, 5);
 });
 
-test('embed batch rejects an internal result cardinality mismatch', async (t) => {
+test('embed batch rejects an internal result cardinality mismatch', async () => {
   const model = create_model();
   model.pipeline = async () => [];
   model.process_batch = async () => [];
 
-  const error = await t.throwsAsync(
-    () => model.embed_batch([{ embed_input: 'first' }]),
-  );
-
-  t.is(error.message, 'Embedding batch returned 0 results for 1 inputs');
+  await assert.rejects(() => model.embed_batch([{ embed_input: 'first' }]), { message: 'Embedding batch returned 0 results for 1 inputs' });
 });
 
-test('WebGPU inference recovery transitions to WASM only once', async (t) => {
+test('WebGPU inference recovery transitions to WASM only once', async () => {
   const model = create_model();
   const batch_attempts = [];
   let wasm_loads = 0;
@@ -202,12 +199,12 @@ test('WebGPU inference recovery transitions to WASM only once', async (t) => {
   await model.process_batch(batch);
   await model.process_batch(batch);
 
-  t.deepEqual(batch_attempts, ['webgpu_auto', 'wasm_auto', 'wasm_auto']);
-  t.is(wasm_loads, 1);
-  t.is(individual_attempts, 2);
+  assert.deepEqual(batch_attempts, ['webgpu_auto', 'wasm_auto', 'wasm_auto']);
+  assert.equal(wasm_loads, 1);
+  assert.equal(individual_attempts, 2);
 });
 
-test('WebGPU recovery attempts WASM once and propagates load failure', async (t) => {
+test('WebGPU recovery attempts WASM once and propagates load failure', async () => {
   const model = create_model();
   let wasm_loads = 0;
   model.active_config_key = 'webgpu_auto';
@@ -221,16 +218,12 @@ test('WebGPU recovery attempts WASM once and propagates load failure', async (t)
     throw new Error('WASM load failed');
   };
 
-  const error = await t.throwsAsync(
-    () => model.process_batch([{ embed_input: 'first' }]),
-  );
-
-  t.is(error.message, 'WASM load failed');
-  t.is(wasm_loads, 1);
-  t.false(model.use_gpu);
+  await assert.rejects(() => model.process_batch([{ embed_input: 'first' }]), { message: 'WASM load failed' });
+  assert.equal(wasm_loads, 1);
+  assert.equal(model.use_gpu, false);
 });
 
-test('default profile preserves unprefixed mean-pooling behavior', async (t) => {
+test('default profile preserves unprefixed mean-pooling behavior', async () => {
   const model = create_model();
   let received_inputs;
   let received_options;
@@ -245,14 +238,14 @@ test('default profile preserves unprefixed mean-pooling behavior', async (t) => 
     { embed_input: 'stored note', purpose: 'document' },
   ]);
 
-  t.deepEqual(Array.from(received_inputs), ['find this', 'stored note']);
-  t.deepEqual(received_options, {
+  assert.deepEqual(Array.from(received_inputs), ['find this', 'stored note']);
+  assert.deepEqual({ ...received_options }, {
     pooling: 'mean',
     normalize: true,
   });
 });
 
-test('Snowflake profile applies the query instruction and CLS pooling', async (t) => {
+test('Snowflake profile applies the query instruction and CLS pooling', async () => {
   const model = create_model({
     pooling: 'cls',
     normalize: true,
@@ -272,17 +265,17 @@ test('Snowflake profile applies the query instruction and CLS pooling', async (t
     { embed_input: 'stored note', purpose: 'document' },
   ]);
 
-  t.deepEqual(Array.from(received_inputs), [
+  assert.deepEqual(Array.from(received_inputs), [
     'Represent this sentence for searching relevant passages: find this',
     'stored note',
   ]);
-  t.deepEqual(received_options, {
+  assert.deepEqual({ ...received_options }, {
     pooling: 'cls',
     normalize: true,
   });
 });
 
-test('E5 profile applies query and passage prefixes during individual retry', async (t) => {
+test('E5 profile applies query and passage prefixes during individual retry', async () => {
   const model = create_model({
     pooling: 'mean',
     normalize: true,
@@ -300,13 +293,13 @@ test('E5 profile applies query and passage prefixes during individual retry', as
     { embed_input: 'stored note', purpose: 'document' },
   ]);
 
-  t.deepEqual(received_inputs, [
+  assert.deepEqual(received_inputs, [
     'query: find this',
     'passage: stored note',
   ]);
 });
 
-test('missing purpose uses document semantics before token counting', async (t) => {
+test('missing purpose uses document semantics before token counting', async () => {
   const model = create_model({ document_prefix: 'passage: ' });
   const counted_inputs = [];
   model.tokenizer = async (input) => {
@@ -320,16 +313,12 @@ test('missing purpose uses document semantics before token counting', async (t) 
 
   const prepared = await model.prepare_input('stored note');
 
-  t.is(prepared.text, 'passage: stored note');
-  t.deepEqual(counted_inputs, ['passage: stored note']);
+  assert.equal(prepared.text, 'passage: stored note');
+  assert.deepEqual(counted_inputs, ['passage: stored note']);
 });
 
-test('unsupported purpose fails explicitly', async (t) => {
+test('unsupported purpose fails explicitly', async () => {
   const model = create_model();
 
-  const error = await t.throwsAsync(
-    () => model.prepare_input('stored note', 'classification'),
-  );
-
-  t.is(error.message, 'Unsupported embedding purpose: classification');
+  await assert.rejects(() => model.prepare_input('stored note', 'classification'), { message: 'Unsupported embedding purpose: classification' });
 });

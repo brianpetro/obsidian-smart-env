@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { SmartContext } from '../../items/smart_context.js';
 import { context_item_remove, menus } from './remove.js';
 
@@ -10,7 +11,7 @@ function create_context(context_items = {}) {
   });
 }
 
-test('standalone removal uses the originating collection instead of a changed environment owner', async (t) => {
+test('standalone removal uses the originating collection instead of a changed environment owner', async () => {
   const owner = create_context({ 'notes/a.md#Heading': {}, 'notes/b.md': {} });
   const other = create_context({ 'notes/a.md': {} });
   const item = {
@@ -19,31 +20,31 @@ test('standalone removal uses the originating collection instead of a changed en
     collection: { smart_context: other },
   };
 
-  t.true(await context_item_remove.call(item, { smart_context: other }));
-  t.deepEqual(Object.keys(owner.data.context_items), ['notes/b.md']);
-  t.true('notes/a.md' in other.data.context_items);
-  t.false(await context_item_remove.call(item));
+  assert.equal(await context_item_remove.call(item, { smart_context: other }), true);
+  assert.deepEqual(Object.keys(owner.data.context_items), ['notes/b.md']);
+  assert.equal('notes/a.md' in other.data.context_items, true);
+  assert.equal(await context_item_remove.call(item), false);
 });
 
 for (const param_key of ['smart_context', 'ctx']) {
-  test(`standalone removal uses explicit ${param_key} before the environment collection`, async (t) => {
+  test(`standalone removal uses explicit ${param_key} before the environment collection`, async () => {
     const owner = create_context({ 'notes/a.md#Heading': {} });
     const other = create_context({ 'notes/a.md': {} });
     const item = { key: 'notes/a.md', collection: { smart_context: other } };
 
-    t.true(await context_item_remove.call(item, { [param_key]: owner }));
-    t.deepEqual(owner.data.context_items, {});
-    t.true('notes/a.md' in other.data.context_items);
+    assert.equal(await context_item_remove.call(item, { [param_key]: owner }), true);
+    assert.deepEqual(owner.data.context_items, {});
+    assert.equal('notes/a.md' in other.data.context_items, true);
   });
 }
 
-test('standalone removal retains the collection fallback and reports unmatched paths as no-ops', async (t) => {
+test('standalone removal retains the collection fallback and reports unmatched paths as no-ops', async () => {
   const owner = create_context({ 'notes/a.md': {}, 'notes/a.md{1}': {} });
   const item = { key: 'notes/a.md', collection: { smart_context: owner } };
 
-  t.true(await context_item_remove.call(item));
-  t.deepEqual(owner.data.context_items, {});
-  t.false(await context_item_remove.call(item));
+  assert.equal(await context_item_remove.call(item), true);
+  assert.deepEqual(owner.data.context_items, {});
+  assert.equal(await context_item_remove.call(item), false);
 });
 
 for (const { name, data = {}, params = {}, folder } of [
@@ -53,7 +54,7 @@ for (const { name, data = {}, params = {}, folder } of [
   { name: 'legacy folder provenance', data: { folder: 'notes' }, folder: false },
   { name: 'canonical folder provenance', data: { from_folder: 'notes' }, folder: false },
 ]) {
-  test(`standalone removal passes ${name} correctly`, async (t) => {
+  test(`standalone removal passes ${name} correctly`, async () => {
     const calls = [];
     const owner = {
       remove_by_path(key, options) {
@@ -63,66 +64,68 @@ for (const { name, data = {}, params = {}, folder } of [
     };
     const item = { key: 'notes/branch', data, context_items: { smart_context: owner } };
 
-    t.true(await context_item_remove.call(item, params));
-    t.deepEqual(calls, [{ key: item.key, options: { folder } }]);
+    assert.equal(await context_item_remove.call(item, params), true);
+    assert.deepEqual(calls, [{ key: item.key, options: { folder } }]);
   });
 }
 
-test('standalone removal does not fall back to direct deletion without semantic support', async (t) => {
-  const item = { key: 'notes/a.md', collection: { smart_context: {
-    remove_item() { t.fail('Direct removal must not be used'); },
-  } } };
+test('standalone removal does not fall back to direct deletion without semantic support', async t => {
+  const remove_item = t.mock.fn();
+  const item = { key: 'notes/a.md', collection: { smart_context: { remove_item } } };
 
-  t.false(await context_item_remove.call(item));
-  t.false(await context_item_remove.call({ key: item.key }));
+  assert.equal(await context_item_remove.call(item), false);
+  assert.equal(await context_item_remove.call({ key: item.key }), false);
+  assert.equal(remove_item.mock.callCount(), 0);
 });
 
-test('disabled removal preserves the Builder handler and never mutates', async (t) => {
+test('disabled removal preserves the Builder handler and never mutates', async t => {
+  const on_remove = t.mock.fn();
   const event = {};
   const item = { key: 'notes/a.md' };
   let disabled_called = false;
 
-  t.false(await context_item_remove.call(item, {
+  assert.equal(await context_item_remove.call(item, {
     remove_disabled: true,
     click_event: event,
-    on_remove() { t.fail('Disabled removal must not call on_remove'); },
+    on_remove,
     async on_remove_disabled(received_event, received_item) {
-      t.is(received_event, event);
-      t.is(received_item, item);
+      assert.equal(received_event, event);
+      assert.equal(received_item, item);
       disabled_called = true;
     },
-  }));
-  t.true(disabled_called);
-  t.false(await context_item_remove.call(item, { remove_disabled: true }));
-  t.true(menus['context_item:action_menu'].disabled.call({ params: { remove_disabled: true } }));
+  }), false);
+  assert.equal(disabled_called, true);
+  assert.equal(await context_item_remove.call(item, { remove_disabled: true }), false);
+  assert.equal(menus['context_item:action_menu'].disabled.call({ params: { remove_disabled: true } }), true);
+  assert.equal(on_remove.mock.callCount(), 0);
 });
 
-test('Builder on_remove remains authoritative and awaited', async (t) => {
+test('Builder on_remove remains authoritative and awaited', async t => {
   const event = {};
-  const item = { key: 'notes/a.md', context_items: { smart_context: {
-    remove_by_path() { t.fail('Builder callback must bypass standalone mutation'); },
-  } } };
+  const remove_by_path = t.mock.fn();
+  const item = { key: 'notes/a.md', context_items: { smart_context: { remove_by_path } } };
   let completed = false;
 
-  t.true(await context_item_remove.call(item, {
+  assert.equal(await context_item_remove.call(item, {
     event,
     async on_remove(received_event, received_item) {
-      t.is(received_event, event);
-      t.is(received_item, item);
+      assert.equal(received_event, event);
+      assert.equal(received_item, item);
       await Promise.resolve();
       completed = true;
     },
-  }));
-  t.true(completed);
+  }), true);
+  assert.equal(completed, true);
+  assert.equal(remove_by_path.mock.callCount(), 0);
 });
 
-test('standalone removal awaits semantic results and propagates mutation errors', async (t) => {
+test('standalone removal awaits semantic results and propagates mutation errors', async () => {
   const owner = { async remove_by_path() { return []; } };
   const item = { key: 'notes/a.md', context_items: { smart_context: owner } };
-  t.false(await context_item_remove.call(item));
+  assert.equal(await context_item_remove.call(item), false);
   owner.remove_by_path = async () => ['notes/a.md'];
-  t.true(await context_item_remove.call(item));
+  assert.equal(await context_item_remove.call(item), true);
   const error = new Error('Mutation failed');
   owner.remove_by_path = async () => { throw error; };
-  t.is(await t.throwsAsync(() => context_item_remove.call(item)), error);
+  await assert.rejects(() => context_item_remove.call(item), err => err === error);
 });

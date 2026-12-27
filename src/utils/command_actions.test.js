@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import {
   register_command_actions,
 } from './command_actions.js';
@@ -38,7 +39,7 @@ function flush_promises() {
   return new Promise((resolve) => setImmediate(resolve));
 }
 
-test('registers only commands applicable to the exact plugin instance', (t) => {
+test('registers only commands applicable to the exact plugin instance', () => {
   let register_plugin = null;
   const {
     plugin,
@@ -72,24 +73,24 @@ test('registers only commands applicable to the exact plugin instance', (t) => {
 
   register_command_actions(plugin);
 
-  t.is(register_plugin, plugin);
-  t.is(registered_commands.length, 1);
-  t.is(registered_commands[0].id, 'shared_command');
-  t.is(registered_commands[0].name, 'Target action');
-  t.is(registered_commands[0].icon, 'star');
-  t.is(typeof registered_commands[0].checkCallback, 'function');
+  assert.equal(register_plugin, plugin);
+  assert.equal(registered_commands.length, 1);
+  assert.equal(registered_commands[0].id, 'shared_command');
+  assert.equal(registered_commands[0].name, 'Target action');
+  assert.equal(registered_commands[0].icon, 'star');
+  assert.equal(typeof registered_commands[0].checkCallback, 'function');
 });
 
-test('rejects invalid icons before registering commands', (t) => {
+test('rejects invalid icons before registering commands', () => {
   for (const icon of ['', '  ', 123]) {
     const spec = { register_when: () => true, icon };
     const { plugin, registered_commands } = create_plugin({ sample: { action() {}, commands: { toggle: spec } } });
-    t.throws(() => register_command_actions(plugin), { message: /Invalid command icon: toggle/ });
-    t.is(registered_commands.length, 0);
+    assert.throws(() => register_command_actions(plugin), { message: /Invalid command icon: toggle/ });
+    assert.equal(registered_commands.length, 0);
   }
 });
 
-test('rejects applicable duplicate command IDs before registration', (t) => {
+test('rejects applicable duplicate command IDs before registration', () => {
   const {
     plugin,
     registered_commands,
@@ -116,16 +117,16 @@ test('rejects applicable duplicate command IDs before registration', (t) => {
     },
   });
 
-  t.throws(
+  assert.throws(
     () => register_command_actions(plugin),
     {
       message: /Duplicate command 'duplicate_command'/,
     },
   );
-  t.is(registered_commands.length, 0);
+  assert.equal(registered_commands.length, 0);
 });
 
-test('app command checks availability and invokes the configured action', async (t) => {
+test('app command checks availability and invokes the configured action', async () => {
   let action_call_ct = 0;
   let action_this = null;
   let action_params = null;
@@ -164,23 +165,23 @@ test('app command checks availability and invokes the configured action', async 
   register_command_actions(plugin);
   const [command] = registered_commands;
 
-  t.true(command.checkCallback(true));
-  t.is(action_call_ct, 0);
-  t.is(runtime_plugin, plugin);
+  assert.equal(command.checkCallback(true), true);
+  assert.equal(action_call_ct, 0);
+  assert.equal(runtime_plugin, plugin);
 
-  t.true(command.checkCallback(false));
+  assert.equal(command.checkCallback(false), true);
   await flush_promises();
 
-  t.is(action_call_ct, 1);
-  t.is(action_this, env);
-  t.is(action_params.plugin_id, 'smart-context');
-  t.is(
+  assert.equal(action_call_ct, 1);
+  assert.equal(action_this, env);
+  assert.equal(action_params.plugin_id, 'smart-context');
+  assert.equal(
     action_params.event_source,
     'command:smart-context:refresh_source',
   );
 });
 
-test('editor command passes callback state and invokes the scoped action', async (t) => {
+test('editor command passes callback state and invokes the scoped action', async () => {
   const editor = {
     id: 'editor',
   };
@@ -209,21 +210,21 @@ test('editor command passes callback state and invokes the scoped action', async
             return true;
           },
           params(command_ctx) {
-            t.is(command_ctx.plugin, plugin);
-            t.is(command_ctx.editor, editor);
-            t.is(command_ctx.editor_ctx, editor_ctx);
+            assert.equal(command_ctx.plugin, plugin);
+            assert.equal(command_ctx.editor, editor);
+            assert.equal(command_ctx.editor_ctx, editor_ctx);
             return {
               source_key: command_ctx.editor_ctx.file.path,
             };
           },
           get_scope(command_ctx) {
-            t.is(command_ctx.plugin, plugin);
-            t.is(command_ctx.params.source_key, 'Current.md');
+            assert.equal(command_ctx.plugin, plugin);
+            assert.equal(command_ctx.params.source_key, 'Current.md');
             return scope;
           },
           when(command_ctx) {
-            t.is(command_ctx.plugin, plugin);
-            t.is(command_ctx.scope, scope);
+            assert.equal(command_ctx.plugin, plugin);
+            assert.equal(command_ctx.scope, scope);
             return true;
           },
         },
@@ -244,23 +245,23 @@ test('editor command passes callback state and invokes the scoped action', async
   register_command_actions(plugin);
   const [command] = registered_commands;
 
-  t.is(typeof command.editorCheckCallback, 'function');
-  t.true(command.editorCheckCallback(true, editor, editor_ctx));
-  t.is(scoped_action_params, null);
+  assert.equal(typeof command.editorCheckCallback, 'function');
+  assert.equal(command.editorCheckCallback(true, editor, editor_ctx), true);
+  assert.equal(scoped_action_params, null);
 
-  t.true(command.editorCheckCallback(false, editor, editor_ctx));
+  assert.equal(command.editorCheckCallback(false, editor, editor_ctx), true);
   await flush_promises();
 
-  t.is(fallback_call_ct, 0);
-  t.is(scoped_action_this, scope);
-  t.is(scoped_action_params.source_key, 'Current.md');
-  t.is(
+  assert.equal(fallback_call_ct, 0);
+  assert.equal(scoped_action_this, scope);
+  assert.equal(scoped_action_params.source_key, 'Current.md');
+  assert.equal(
     scoped_action_params.event_source,
     'command:smart-context:refresh_current_note',
   );
 });
 
-test('command resolves and validates a declared item scope', async (t) => {
+test('command resolves and validates a declared item scope', async () => {
   let action_this = null;
   const fixture = create_plugin({
     scoped_action: {
@@ -300,12 +301,12 @@ test('command resolves and validates a declared item scope', async (t) => {
 
   register_command_actions(fixture.plugin);
 
-  t.true(fixture.registered_commands[0].checkCallback(false));
+  assert.equal(fixture.registered_commands[0].checkCallback(false), true);
   await flush_promises();
-  t.is(action_this, source);
+  assert.equal(action_this, source);
 });
 
-test('command rejects a custom scope incompatible with action_scope', (t) => {
+test('command rejects a custom scope incompatible with action_scope', () => {
   let action_call_ct = 0;
   const fixture = create_plugin({
     scoped_action: {
@@ -332,11 +333,11 @@ test('command rejects a custom scope incompatible with action_scope', (t) => {
 
   register_command_actions(fixture.plugin);
 
-  t.false(fixture.registered_commands[0].checkCallback(false));
-  t.is(action_call_ct, 0);
+  assert.equal(fixture.registered_commands[0].checkCallback(false), false);
+  assert.equal(action_call_ct, 0);
 });
 
-test('repeated registration does not duplicate commands', (t) => {
+test('repeated registration does not duplicate commands', () => {
   const {
     plugin,
     registered_commands,
@@ -356,14 +357,14 @@ test('repeated registration does not duplicate commands', (t) => {
   register_command_actions(plugin);
   register_command_actions(plugin);
 
-  t.is(registered_commands.length, 1);
-  t.is(
+  assert.equal(registered_commands.length, 1);
+  assert.equal(
     plugin._registered_command_actions.get('stable_command'),
     'stable_action',
   );
 });
 
-test('a synchronous action failure is reported without changing command availability', (t) => {
+test('a synchronous action failure is reported without changing command availability', () => {
   const {
     plugin,
     registered_commands,
@@ -387,21 +388,22 @@ test('a synchronous action failure is reported without changing command availabi
 
   try {
     register_command_actions(plugin);
-    t.true(registered_commands[0].checkCallback(false));
+    assert.equal(registered_commands[0].checkCallback(false), true);
   } finally {
     console.error = original_error;
   }
 
-  t.is(errors.length, 1);
-  t.regex(errors[0][0], /Command action failed: failing_command/);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0][0], /Command action failed: failing_command/);
 });
 
 for (const replace_env of [false, true]) {
-  test(`command resolves current runtime metadata after ${replace_env ? 'environment replacement' : 'configuration convergence'}`, (t) => {
+  test(`command resolves current runtime metadata after ${replace_env ? 'environment replacement' : 'configuration convergence'}`, () => {
+    const calls = [];
     const hotkeys = [{ modifiers: ['Mod'], key: 'K' }];
     const fixture = create_plugin({
       lookup: {
-        action() { t.fail('The previous implementation must not run.'); },
+        action() { calls.push('previous action'); },
         commands: {
           search: {
             name: 'Search',
@@ -417,7 +419,6 @@ for (const replace_env of [false, true]) {
     const [command] = fixture.registered_commands;
     const current = replace_env ? { config: {} } : fixture.env;
     fixture.plugin.env = current;
-    const calls = [];
     current.sources = { env: current };
     current.config.actions = {
       lookup: {
@@ -436,38 +437,40 @@ for (const replace_env of [false, true]) {
     };
     let selection = '';
     const editor = { getSelection: () => selection };
-    t.false(command.editorCheckCallback(true, editor, {}));
+    assert.equal(command.editorCheckCallback(true, editor, {}), false);
     selection = 'selected text';
-    t.true(command.editorCheckCallback(true, editor, {}));
-    t.is(calls.length, 0);
-    t.true(command.editorCheckCallback(false, editor, {}));
-    t.is(calls.length, 1);
-    t.is(calls[0].scope, current.sources);
-    t.deepEqual(calls[0].params, { query: selection, event_source: 'command:smart-context:search' });
-    t.is(command.name, 'Search');
-    t.deepEqual(command.hotkeys, hotkeys);
-    t.is(fixture.registered_commands.length, 1);
+    assert.equal(command.editorCheckCallback(true, editor, {}), true);
+    assert.equal(calls.length, 0);
+    assert.equal(command.editorCheckCallback(false, editor, {}), true);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].scope, current.sources);
+    assert.deepEqual(calls[0].params, { query: selection, event_source: 'command:smart-context:search' });
+    assert.equal(command.name, 'Search');
+    assert.deepEqual(command.hotkeys, hotkeys);
+    assert.equal(fixture.registered_commands.length, 1);
   });
 }
 
-test('a removed command placement or action cannot be invoked through a retained callback', (t) => {
+test('a removed command placement or action cannot be invoked through a retained callback', t => {
+  const action = t.mock.fn();
   const fixture = create_plugin({
     optional: {
-      action() { t.fail('Removed placement must not run.'); },
+      action,
       commands: { open: { register_when() { return true; } } },
     },
   });
   register_command_actions(fixture.plugin);
   const [command] = fixture.registered_commands;
-  t.true(command.checkCallback(true));
+  assert.equal(command.checkCallback(true), true);
   delete fixture.env.config.actions.optional.commands.open;
-  t.false(command.checkCallback(true));
-  t.false(command.checkCallback(false));
+  assert.equal(command.checkCallback(true), false);
+  assert.equal(command.checkCallback(false), false);
   delete fixture.env.config.actions.optional;
-  t.false(command.checkCallback(false));
+  assert.equal(command.checkCallback(false), false);
+  assert.equal(action.mock.callCount(), 0);
 });
 
-test('retained commands require an own placement on a loaded plugin with the original callback context', (t) => {
+test('retained commands require an own placement on a loaded plugin with the original callback context', () => {
   let runs = 0;
   const spec = { register_when() { return true; } };
   const commands = { constructor: spec };
@@ -476,38 +479,40 @@ test('retained commands require an own placement on a loaded plugin with the ori
   });
   register_command_actions(plugin);
   const [command] = registered_commands;
-  t.true(command.checkCallback(true));
+  assert.equal(command.checkCallback(true), true);
 
   plugin._loaded = false;
-  t.false(command.checkCallback(false));
+  assert.equal(command.checkCallback(false), false);
   plugin._loaded = true;
   spec.context = 'editor';
-  t.false(command.checkCallback(true));
-  t.false(command.checkCallback(false));
+  assert.equal(command.checkCallback(true), false);
+  assert.equal(command.checkCallback(false), false);
   delete commands.constructor;
-  t.false(command.checkCallback(false));
-  t.is(runs, 0);
+  assert.equal(command.checkCallback(false), false);
+  assert.equal(runs, 0);
 });
 
-test('invalid replacement hooks cannot become valid by retaining an earlier command', async (t) => {
+test('invalid replacement hooks cannot become valid by retaining an earlier command', async t => {
+  const action = t.mock.fn();
   const commands = { open: { register_when() { return true; } } };
   const { plugin, registered_commands } = create_plugin({
-    sample: { action() { t.fail('Invalid placement ran.'); }, commands },
+    sample: { action, commands },
   });
   register_command_actions(plugin);
   const [command] = registered_commands;
   for (const change of [{ when: false }, { get_scope: false }, { params: null }]) {
     commands.open = { register_when() { return true; }, ...change };
-    t.throws(() => register_command_actions(plugin), { instanceOf: TypeError });
-    t.false(command.checkCallback(true));
+    assert.throws(() => register_command_actions(plugin), TypeError);
+    assert.equal(command.checkCallback(true), false);
   }
   commands.open = { register_when() { return true; }, async when() { throw new Error('Invalid async hook'); } };
-  t.false(command.checkCallback(true));
+  assert.equal(command.checkCallback(true), false);
   await flush_promises();
-  t.is(registered_commands.length, 1);
+  assert.equal(registered_commands.length, 1);
+  assert.equal(action.mock.callCount(), 0);
 });
 
-test('a conflicting registration cannot add a partial batch', (t) => {
+test('a conflicting registration cannot add a partial batch', () => {
   const spec = { register_when() { return true; } };
   const { plugin, env, registered_commands } = create_plugin({
     first: { action() {}, commands: { existing: spec } },
@@ -516,13 +521,13 @@ test('a conflicting registration cannot add a partial batch', (t) => {
   env.config.actions = {
     other: { action() {}, commands: { pending: spec, existing: spec } },
   };
-  t.throws(() => register_command_actions(plugin), { message: /existing/ });
-  t.is(registered_commands.length, 1);
-  t.false(plugin._registered_command_actions.has('pending'));
-  t.is(plugin._registered_command_actions.get('existing'), 'first');
+  assert.throws(() => register_command_actions(plugin), { message: /existing/ });
+  assert.equal(registered_commands.length, 1);
+  assert.equal(plugin._registered_command_actions.has('pending'), false);
+  assert.equal(plugin._registered_command_actions.get('existing'), 'first');
 });
 
-test('a failed native add leaves its id available for retry without duplicating earlier commands', (t) => {
+test('a failed native add leaves its id available for retry without duplicating earlier commands', () => {
   const spec = { register_when() { return true; } };
   const { plugin, registered_commands } = create_plugin({
     sample: { action() {}, commands: { first: spec, second: spec } },
@@ -532,16 +537,16 @@ test('a failed native add leaves its id available for retry without duplicating 
     if (command.id === 'second') throw new Error('Host rejected second command');
     add_command(command);
   };
-  t.throws(() => register_command_actions(plugin), { message: /Host rejected/ });
-  t.deepEqual([...plugin._registered_command_actions], [['first', 'sample']]);
+  assert.throws(() => register_command_actions(plugin), { message: /Host rejected/ });
+  assert.deepEqual([...plugin._registered_command_actions], [['first', 'sample']]);
 
   plugin.addCommand = add_command;
   register_command_actions(plugin);
-  t.deepEqual(registered_commands.map(command => command.id), ['first', 'second']);
-  t.is(plugin._registered_command_actions.get('second'), 'sample');
+  assert.deepEqual(registered_commands.map(command => command.id), ['first', 'second']);
+  assert.equal(plugin._registered_command_actions.get('second'), 'sample');
 });
 
-test('retained commands recheck ownership once per publication and reject a replaced plugin', t => {
+test('retained commands recheck ownership once per publication and reject a replaced plugin', () => {
   let registrations = 0;
   let runs = 0;
   const { env, plugin, registered_commands } = create_plugin({
@@ -561,22 +566,22 @@ test('retained commands recheck ownership once per publication and reject a repl
   env.config_revision = Symbol();
   register_command_actions(plugin);
   const [command] = registered_commands;
-  t.true(command.checkCallback(true));
-  t.is(registrations, 1);
+  assert.equal(command.checkCallback(true), true);
+  assert.equal(registrations, 1);
   env.main = {};
   env.config_revision = Symbol();
-  t.false(command.checkCallback(true));
-  t.false(command.checkCallback(false));
-  t.is(registrations, 2);
+  assert.equal(command.checkCallback(true), false);
+  assert.equal(command.checkCallback(false), false);
+  assert.equal(registrations, 2);
   env.main = plugin;
   env.config_revision = Symbol();
-  t.true(command.checkCallback(false));
+  assert.equal(command.checkCallback(false), true);
   plugin.app.plugins = { plugins: { [plugin.manifest.id]: {} } };
-  t.false(command.checkCallback(false));
-  t.is(runs, 1);
+  assert.equal(command.checkCallback(false), false);
+  assert.equal(runs, 1);
 });
 
-test('cold invocation captures once, skips partial data and uses the final scoped override', async t => {
+test('cold invocation captures once, skips partial data and uses the final scoped override', async () => {
   const calls = [];
   let path = 'A.md';
   let captures = 0;
@@ -585,7 +590,7 @@ test('cold invocation captures once, skips partial data and uses the final scope
   const ready = new Promise(resolve => { finish = resolve; });
   const { plugin, env, registered_commands } = create_plugin({
     copy: {
-      action() { t.fail('base action'); },
+      action() { calls.push('base action'); },
       action_scope: { type: 'item', collection_key: 'sources', item_arg: 'path' },
       commands: { copy: {
         register_when: () => true,
@@ -596,14 +601,14 @@ test('cold invocation captures once, skips partial data and uses the final scope
   });
   plugin.register_actions_onload = true;
   env.state = 'loading';
-  env.sources = { get() { t.fail('read during initialization'); } };
+  env.sources = { get() { calls.push('read during initialization'); } };
   plugin.ensure_loaded = () => { starts++; return ready; };
   register_command_actions(plugin);
   const command = registered_commands[0];
-  t.true(command.checkCallback(true));
-  t.is(starts, 0);
-  t.true(command.checkCallback(false));
-  t.is(starts, 1);
+  assert.equal(command.checkCallback(true), true);
+  assert.equal(starts, 0);
+  assert.equal(command.checkCallback(false), true);
+  assert.equal(starts, 1);
   path = 'B.md';
   env.sources = { get(key) {
     return { env, collection: env.sources, actions: { copy(params) { calls.push([key, params.path]); } } };
@@ -611,11 +616,11 @@ test('cold invocation captures once, skips partial data and uses the final scope
   env.state = 'loaded';
   finish(env);
   await flush_promises();
-  t.is(captures, 2);
-  t.deepEqual(calls, [['A.md', 'A.md']]);
+  assert.equal(captures, 2);
+  assert.deepEqual(calls, [['A.md', 'A.md']]);
 });
 
-test('a cold command evaluates when once with the loaded scope', async t => {
+test('a cold command evaluates when once with the loaded scope', async () => {
   const seen = [];
   const { plugin, env, registered_commands } = create_plugin({
     read: {
@@ -635,16 +640,16 @@ test('a cold command evaluates when once with the loaded scope', async t => {
     return env;
   };
   register_command_actions(plugin);
-  t.true(registered_commands[0].checkCallback(true));
-  t.deepEqual(seen, []);
-  t.true(registered_commands[0].checkCallback(false));
+  assert.equal(registered_commands[0].checkCallback(true), true);
+  assert.deepEqual(seen, []);
+  assert.equal(registered_commands[0].checkCallback(false), true);
   await flush_promises();
-  t.is(seen.length, 2);
-  t.is(seen[0], env.sources);
-  t.is(seen[1], env.sources);
+  assert.equal(seen.length, 2);
+  assert.equal(seen[0], env.sources);
+  assert.equal(seen[1], env.sources);
 });
 
-test('only the explicitly early placement skips loading for an undeclared scope', async t => {
+test('only the explicitly early placement skips loading for an undeclared scope', async () => {
   const calls = [];
   const spec = { register_when: () => true };
   const { plugin, env, registered_commands } = create_plugin({
@@ -666,16 +671,16 @@ test('only the explicitly early placement skips loading for an undeclared scope'
   };
   register_command_actions(plugin);
   const [open, read] = registered_commands;
-  t.true(read.checkCallback(true));
-  t.deepEqual(calls, []);
-  t.true(open.checkCallback(false));
-  t.deepEqual(calls, ['open']);
-  t.true(read.checkCallback(false));
-  t.deepEqual(calls, ['open', 'load']);
+  assert.equal(read.checkCallback(true), true);
+  assert.deepEqual(calls, []);
+  assert.equal(open.checkCallback(false), true);
+  assert.deepEqual(calls, ['open']);
+  assert.equal(read.checkCallback(false), true);
+  assert.deepEqual(calls, ['open', 'load']);
   env.state = 'loaded';
   finish(env);
   await flush_promises();
-  t.deepEqual(calls, ['open', 'load', 'read']);
+  assert.deepEqual(calls, ['open', 'load', 'read']);
 });
 
 test('separately registered commands preserve synchronous checks without loading', t => {
@@ -690,9 +695,10 @@ test('separately registered commands preserve synchronous checks without loading
     },
   });
   env.state = 'init';
-  plugin.ensure_loaded = () => t.fail('an unrelated plugin started loading');
+  plugin.ensure_loaded = t.mock.fn();
   register_command_actions(plugin);
-  t.true(registered_commands[0].checkCallback(true));
-  t.true(registered_commands[0].checkCallback(false));
-  t.is(runs, 1);
+  assert.equal(registered_commands[0].checkCallback(true), true);
+  assert.equal(registered_commands[0].checkCallback(false), true);
+  assert.equal(runs, 1);
+  assert.equal(plugin.ensure_loaded.mock.callCount(), 0);
 });

@@ -15,11 +15,7 @@
   },
   "scripts": {
     "build": "node build/build.js",
-    "test": "ava --verbose && node --test test/*.integration.mjs"
-  },
-  "ava": {
-    "files": ["**/*.test.js"],
-    "require": ["./test/_obsidian.mjs"]
+    "test": "node --import ./test/_obsidian.mjs --test \"**/*.test.js\" \"test/*.integration.mjs\""
   },
   "homepage": "https://jsbrains.org",
   "dependencies": {
@@ -42,7 +38,6 @@
     "smart-view": "file:../jsbrains/smart-view"
   },
   "devDependencies": {
-    "ava": "^6.3.0",
     "dotenv": "^17.2.3",
     "eslint": "^9.39.4",
     "eslint-plugin-obsidianmd": "^0.3.0",

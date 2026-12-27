@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { Platform } from 'obsidian';
 import { AjsonShardedSourcesDataAdapter } from './ajson_sharded_sources.js';
 
@@ -320,13 +321,13 @@ function create_sized_source(adapter, collection, key, size_bytes) {
   return source;
 }
 
-test('adapter exposes the current platform byte threshold', (t) => {
+test('adapter exposes the current platform byte threshold', () => {
   const { adapter } = create_adapter();
 
-  t.is(adapter.max_bytes_per_shard, DEFAULT_MAX_BYTES_PER_SHARD);
+  assert.equal(adapter.max_bytes_per_shard, DEFAULT_MAX_BYTES_PER_SHARD);
 });
 
-test('compaction suggestion requires half a shard and 2x projected compacted bytes', (t) => {
+test('compaction suggestion requires half a shard and 2x projected compacted bytes', () => {
   const { adapter, collection } = create_adapter({ max_bytes_per_shard: TEST_MAX_BYTES_PER_SHARD });
   const min_reclaimable_bytes = adapter.max_bytes_per_shard / 2;
 
@@ -335,27 +336,27 @@ test('compaction suggestion requires half a shard and 2x projected compacted byt
   adapter.get_source_ajson = () => 'x'.repeat(6);
 
   const projected_compacted_bytes = 13;
-  t.false(adapter.should_suggest_compaction([{
+  assert.equal(adapter.should_suggest_compaction([{
     size_bytes: projected_compacted_bytes * 2,
-  }]));
-  t.false(adapter.should_suggest_compaction([{
+  }]), false);
+  assert.equal(adapter.should_suggest_compaction([{
     size_bytes: projected_compacted_bytes + min_reclaimable_bytes - 1,
-  }]));
-  t.true(adapter.should_suggest_compaction([{
+  }]), false);
+  assert.equal(adapter.should_suggest_compaction([{
     size_bytes: projected_compacted_bytes + min_reclaimable_bytes,
-  }]));
+  }]), true);
 
   const large_projected_compacted_bytes = min_reclaimable_bytes * 2;
   adapter.get_source_ajson = () => 'x'.repeat(min_reclaimable_bytes);
-  t.false(adapter.should_suggest_compaction([{
+  assert.equal(adapter.should_suggest_compaction([{
     size_bytes: large_projected_compacted_bytes * 2 - 1,
-  }]));
-  t.true(adapter.should_suggest_compaction([{
+  }]), false);
+  assert.equal(adapter.should_suggest_compaction([{
     size_bytes: large_projected_compacted_bytes * 2,
-  }]));
+  }]), true);
 });
 
-test('load ignores maintenance-only compaction reasons without material byte savings', async (t) => {
+test('load ignores maintenance-only compaction reasons without material byte savings', async () => {
   const {
     adapter,
     block_collection,
@@ -392,29 +393,29 @@ test('load ignores maintenance-only compaction reasons without material byte sav
 
   await adapter.process_load_queue();
 
-  t.true(adapter._needs_minimal_rewrite);
-  t.is(source_migration_count, 1);
-  t.is(block_migration_count, 1);
-  t.true(adapter._ajson_file_infos[0].size_bytes > adapter.max_bytes_per_shard);
-  t.is(adapter._ajson_file_infos[0].record_count, 2);
-  t.false(notice_shown);
+  assert.equal(adapter._needs_minimal_rewrite, true);
+  assert.equal(source_migration_count, 1);
+  assert.equal(block_migration_count, 1);
+  assert.equal(adapter._ajson_file_infos[0].size_bytes > adapter.max_bytes_per_shard, true);
+  assert.equal(adapter._ajson_file_infos[0].record_count, 2);
+  assert.equal(notice_shown, false);
 });
 
-test('long source paths persist in fixed shards without legacy filename probes', async (t) => {
+test('long source paths persist in fixed shards without legacy filename probes', async () => {
   const { adapter, collection, files } = create_adapter();
   const source_key = `Notes/${'x'.repeat(220)}.md`;
   const source = create_source(collection, { key: source_key });
 
-  t.deepEqual(await adapter.list_legacy_files(), []);
+  assert.deepEqual(await adapter.list_legacy_files(), []);
 
   await adapter.append_sources([source]);
 
   const base_path = adapter.get_ajson_file_path(0);
-  t.true(files.has(base_path));
-  t.true(files.get(base_path).includes(source_key));
+  assert.equal(files.has(base_path), true);
+  assert.equal(files.get(base_path).includes(source_key), true);
 });
 
-test('source save serializes blocks_data directly without a blocks index or recursive sanitizer', (t) => {
+test('source save serializes blocks_data directly without a blocks index or recursive sanitizer', () => {
   const { adapter, collection } = create_adapter();
   const source_key = 'Notes/Test.md';
   const source = create_source(collection, {
@@ -438,9 +439,9 @@ test('source save serializes blocks_data directly without a blocks index or recu
 
   const saved = parse_source_line(adapter.get_source_ajson(source), source_key);
 
-  t.false(Object.prototype.hasOwnProperty.call(saved, 'blocks'));
-  t.deepEqual(saved.blocks_data, source.data.blocks_data);
-  t.deepEqual(saved.blocks_data['#Heading'].metadata, {
+  assert.equal(Object.prototype.hasOwnProperty.call(saved, 'blocks'), false);
+  assert.deepEqual(saved.blocks_data, source.data.blocks_data);
+  assert.deepEqual(saved.blocks_data['#Heading'].metadata, {
     vec_i: 'metadata-value',
     mem_i: 'metadata-value',
     embeddings: 'metadata-value',
@@ -448,7 +449,7 @@ test('source save serializes blocks_data directly without a blocks index or recu
   });
 });
 
-test('normal sharded parsing ignores data.blocks and standalone smart_blocks records', async (t) => {
+test('normal sharded parsing ignores data.blocks and standalone smart_blocks records', async () => {
   const { adapter, block_collection, collection } = create_adapter();
   const source_key = 'Notes/Test.md';
   const source = create_source(collection, {
@@ -471,14 +472,14 @@ test('normal sharded parsing ignores data.blocks and standalone smart_blocks rec
     `"smart_blocks:${source_key}#Standalone": {"lines":[4,4],"payload":"legacy"},`,
   ].join('\n'));
 
-  t.false(Object.prototype.hasOwnProperty.call(source.data, 'blocks'));
-  t.deepEqual(Object.keys(source.data.blocks_data), ['#Current']);
-  t.is(source.data.blocks_data['#Current'].payload, 'current');
-  t.deepEqual(Object.keys(block_collection.items), [`${source_key}#Current`]);
-  t.true(adapter._needs_minimal_rewrite);
+  assert.equal(Object.prototype.hasOwnProperty.call(source.data, 'blocks'), false);
+  assert.deepEqual(Object.keys(source.data.blocks_data), ['#Current']);
+  assert.equal(source.data.blocks_data['#Current'].payload, 'current');
+  assert.deepEqual(Object.keys(block_collection.items), [`${source_key}#Current`]);
+  assert.equal(adapter._needs_minimal_rewrite, true);
 });
 
-test('legacy property-stream parsing accepts concatenated source and block records', async (t) => {
+test('legacy property-stream parsing accepts concatenated source and block records', async () => {
   const { adapter, block_collection, collection } = create_adapter();
   const source_key = 'Notes/Test.md';
   const source = create_source(collection, { key: source_key });
@@ -493,21 +494,21 @@ test('legacy property-stream parsing accepts concatenated source and block recor
     `"smart_blocks:${source_key}#StandaloneOnly": {"lines":[6,6],"payload":"ignored"},`,
   ].join('\n'), null, { legacy_mode: true });
 
-  t.false(Object.prototype.hasOwnProperty.call(source.data, 'blocks'));
-  t.deepEqual(Object.keys(source.data.blocks_data), ['#Shared', '#IndexOnly']);
-  t.deepEqual(source.data.blocks_data['#Shared'].lines, [1, 3]);
-  t.is(source.data.blocks_data['#Shared'].payload, 'standalone');
-  t.deepEqual(source.data.blocks_data['#IndexOnly'].lines, [4, 5]);
-  t.is(source.data.blocks_data['#IndexOnly'].payload, 'index-only');
-  t.false(Object.prototype.hasOwnProperty.call(source.data.blocks_data, '#Orphan'));
-  t.false(Object.prototype.hasOwnProperty.call(source.data.blocks_data, '#StandaloneOnly'));
-  t.deepEqual(Object.keys(block_collection.items), [
+  assert.equal(Object.prototype.hasOwnProperty.call(source.data, 'blocks'), false);
+  assert.deepEqual(Object.keys(source.data.blocks_data), ['#Shared', '#IndexOnly']);
+  assert.deepEqual(source.data.blocks_data['#Shared'].lines, [1, 3]);
+  assert.equal(source.data.blocks_data['#Shared'].payload, 'standalone');
+  assert.deepEqual(source.data.blocks_data['#IndexOnly'].lines, [4, 5]);
+  assert.equal(source.data.blocks_data['#IndexOnly'].payload, 'index-only');
+  assert.equal(Object.prototype.hasOwnProperty.call(source.data.blocks_data, '#Orphan'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(source.data.blocks_data, '#StandaloneOnly'), false);
+  assert.deepEqual(Object.keys(block_collection.items), [
     `${source_key}#Shared`,
     `${source_key}#IndexOnly`,
   ]);
 });
 
-test('legacy source without initialized data.blocks remains queued for import', async (t) => {
+test('legacy source without initialized data.blocks remains queued for import', async () => {
   const { adapter, block_collection, collection } = create_adapter();
   const source_key = 'Notes/Uninitialized.md';
   const source = create_source(collection, { key: source_key });
@@ -517,31 +518,31 @@ test('legacy source without initialized data.blocks remains queued for import', 
     `"smart_blocks:${source_key}#Standalone": {"lines":[1,1],"payload":"ignored"},`,
   ].join('\n'), null, { legacy_mode: true });
 
-  t.false(Object.prototype.hasOwnProperty.call(source.data, 'blocks'));
-  t.false(Object.prototype.hasOwnProperty.call(source.data, 'blocks_data'));
-  t.false(source.blocks_initialized);
-  t.deepEqual(Object.keys(block_collection.items), []);
+  assert.equal(Object.prototype.hasOwnProperty.call(source.data, 'blocks'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(source.data, 'blocks_data'), false);
+  assert.equal(source.blocks_initialized, false);
+  assert.deepEqual(Object.keys(block_collection.items), []);
 });
 
-test('numbered shards are not committed without the base shard', async (t) => {
+test('numbered shards are not committed without the base shard', async () => {
   const { adapter, files } = create_adapter();
   files.set('smart_sources/smart_sources_1.ajson', '"smart_sources:Notes/Test.md": {},');
 
-  t.deepEqual(await adapter.list_ajson_data_files(), []);
-  t.deepEqual(
+  assert.deepEqual(await adapter.list_ajson_data_files(), []);
+  assert.deepEqual(
     (await adapter.list_ajson_data_files({ require_base: false })).map((info) => info.file_i),
     [1],
   );
 });
 
-test('ordinary append cannot commit orphan numbered shards', async (t) => {
+test('ordinary append cannot commit orphan numbered shards', async () => {
   const { adapter, files } = create_adapter();
   const base_path = adapter.get_ajson_file_path(0);
   const orphan_path = adapter.get_ajson_file_path(1);
   const orphan_content = '"smart_sources:Notes/Test.md": {"version":"orphan"},';
   files.set(orphan_path, orphan_content);
 
-  await t.throwsAsync(
+  await assert.rejects(
     () => adapter.append_sources([{
       key: 'Notes/Test.md',
       collection_key: 'smart_sources',
@@ -553,11 +554,11 @@ test('ordinary append cannot commit orphan numbered shards', async (t) => {
     },
   );
 
-  t.false(files.has(base_path));
-  t.is(files.get(orphan_path), orphan_content);
+  assert.equal(files.has(base_path), false);
+  assert.equal(files.get(orphan_path), orphan_content);
 });
 
-test('ordinary compaction cannot commit orphan numbered shards', async (t) => {
+test('ordinary compaction cannot commit orphan numbered shards', async () => {
   const { adapter, collection, files } = create_adapter();
   create_source(collection, {
     key: 'Notes/Test.md',
@@ -571,7 +572,7 @@ test('ordinary compaction cannot commit orphan numbered shards', async (t) => {
   const orphan_content = '"smart_sources:Notes/Test.md": {"version":"orphan"},';
   files.set(orphan_path, orphan_content);
 
-  await t.throwsAsync(
+  await assert.rejects(
     () => adapter.compact_shards(),
     {
       message: 'Cannot compact source AJSON while numbered shards exist without shard 0. '
@@ -579,12 +580,12 @@ test('ordinary compaction cannot commit orphan numbered shards', async (t) => {
     },
   );
 
-  t.false(files.has(base_path));
-  t.false(files.has(`${base_path}.tmp`));
-  t.is(files.get(orphan_path), orphan_content);
+  assert.equal(files.has(base_path), false);
+  assert.equal(files.has(`${base_path}.tmp`), false);
+  assert.equal(files.get(orphan_path), orphan_content);
 });
 
-test('explicit recovery replaces orphan shards before committing the base shard', async (t) => {
+test('explicit recovery replaces orphan shards before committing the base shard', async () => {
   const {
     adapter,
     collection,
@@ -606,11 +607,11 @@ test('explicit recovery replaces orphan shards before committing the base shard'
 
   const result = await adapter.recover_uncommitted_shards();
 
-  t.deepEqual(parse_source_line(files.get(base_path), first_source.key), first_source.data);
-  t.deepEqual(parse_source_line(files.get(shard_1_path), second_source.key), second_source.data);
-  t.false(files.has(shard_2_path));
-  t.is(result.before.shards, 2);
-  t.is(result.after.shards, 2);
+  assert.deepEqual(parse_source_line(files.get(base_path), first_source.key), first_source.data);
+  assert.deepEqual(parse_source_line(files.get(shard_1_path), second_source.key), second_source.data);
+  assert.equal(files.has(shard_2_path), false);
+  assert.equal(result.before.shards, 2);
+  assert.equal(result.after.shards, 2);
 
   const base_temp_write_i = operations.indexOf(`write:${base_path}.tmp`);
   const shard_1_temp_write_i = operations.indexOf(`write:${shard_1_path}.tmp`);
@@ -619,16 +620,16 @@ test('explicit recovery replaces orphan shards before committing the base shard'
   const shard_2_remove_i = operations.indexOf(`remove:${shard_2_path}`);
   const base_commit_i = operations.indexOf(`rename:${base_path}.tmp:${base_path}`);
 
-  t.true(base_temp_write_i >= 0);
-  t.true(shard_1_temp_write_i >= 0);
-  t.true(base_temp_write_i < shard_1_backup_i);
-  t.true(shard_1_temp_write_i < shard_1_backup_i);
-  t.true(shard_1_backup_i < shard_1_commit_i);
-  t.true(shard_1_commit_i < shard_2_remove_i);
-  t.true(shard_2_remove_i < base_commit_i);
+  assert.equal(base_temp_write_i >= 0, true);
+  assert.equal(shard_1_temp_write_i >= 0, true);
+  assert.equal(base_temp_write_i < shard_1_backup_i, true);
+  assert.equal(shard_1_temp_write_i < shard_1_backup_i, true);
+  assert.equal(shard_1_backup_i < shard_1_commit_i, true);
+  assert.equal(shard_1_commit_i < shard_2_remove_i, true);
+  assert.equal(shard_2_remove_i < base_commit_i, true);
 });
 
-test('append rotation and compaction keep shards within the byte threshold', async (t) => {
+test('append rotation and compaction keep shards within the byte threshold', async () => {
   const {
     adapter,
     collection,
@@ -651,12 +652,12 @@ test('append rotation and compaction keep shards within the byte threshold', asy
 
   const base_path = adapter.get_ajson_file_path(0);
   const next_path = adapter.get_ajson_file_path(1);
-  t.is(get_utf8_byte_length(files.get(base_path)), TEST_MAX_BYTES_PER_SHARD);
-  t.is(files.get(next_path).split('\n').length, 2);
-  t.false(adapter.should_rotate_append_file({ size_bytes: TEST_MAX_BYTES_PER_SHARD - 10 }, 10, 1));
-  t.true(adapter.should_rotate_append_file({ size_bytes: TEST_MAX_BYTES_PER_SHARD - 10 }, 11, 1));
-  t.false(adapter.should_rotate_append_file({ size_bytes: 0 }, TEST_MAX_BYTES_PER_SHARD + 1, 1));
-  t.true(adapter.should_rotate_append_file({ size_bytes: 0 }, TEST_MAX_BYTES_PER_SHARD + 2, 2));
+  assert.equal(get_utf8_byte_length(files.get(base_path)), TEST_MAX_BYTES_PER_SHARD);
+  assert.equal(files.get(next_path).split('\n').length, 2);
+  assert.equal(adapter.should_rotate_append_file({ size_bytes: TEST_MAX_BYTES_PER_SHARD - 10 }, 10, 1), false);
+  assert.equal(adapter.should_rotate_append_file({ size_bytes: TEST_MAX_BYTES_PER_SHARD - 10 }, 11, 1), true);
+  assert.equal(adapter.should_rotate_append_file({ size_bytes: 0 }, TEST_MAX_BYTES_PER_SHARD + 1, 1), false);
+  assert.equal(adapter.should_rotate_append_file({ size_bytes: 0 }, TEST_MAX_BYTES_PER_SHARD + 2, 2), true);
 
   collection.items = {
     [exact_source.key]: exact_source,
@@ -665,17 +666,17 @@ test('append rotation and compaction keep shards within the byte threshold', asy
 
   const result = await adapter.compact_shards();
 
-  t.is(get_utf8_byte_length(files.get(base_path)), TEST_MAX_BYTES_PER_SHARD);
-  t.is(files.get(next_path).split('\n').length, 1);
-  t.is(result.before.records, 3);
-  t.is(result.before.shards, 2);
-  t.is(result.after.records, 2);
-  t.is(result.after.shards, 2);
-  t.true(result.before.bytes > result.after.bytes);
-  t.true(result.duration_ms >= 0);
+  assert.equal(get_utf8_byte_length(files.get(base_path)), TEST_MAX_BYTES_PER_SHARD);
+  assert.equal(files.get(next_path).split('\n').length, 1);
+  assert.equal(result.before.records, 3);
+  assert.equal(result.before.shards, 2);
+  assert.equal(result.after.records, 2);
+  assert.equal(result.after.shards, 2);
+  assert.equal(result.before.bytes > result.after.bytes, true);
+  assert.equal(result.duration_ms >= 0, true);
 });
 
-test('a later process discovers shard size without reading and rotates past full or oversized shards', async (t) => {
+test('a later process discovers shard size without reading and rotates past full or oversized shards', async () => {
   const files = new Map();
   const first_process = create_adapter({
     files,
@@ -689,7 +690,6 @@ test('a later process discovers shard size without reading and rotates past full
   );
   const base_path = first_process.adapter.get_ajson_file_path(0);
   files.set(base_path, first_process.adapter.get_source_ajson(base_source));
-  first_process.fs.on_read = async () => t.fail('append discovery should not read shard content');
 
   await first_process.adapter.append_sources([{
     key: 'Notes/First-Rotated.md',
@@ -698,7 +698,7 @@ test('a later process discovers shard size without reading and rotates past full
   }]);
 
   const shard_1_path = first_process.adapter.get_ajson_file_path(1);
-  t.is(files.get(shard_1_path).split('\n').length, 1);
+  assert.equal(files.get(shard_1_path).split('\n').length, 1);
 
   const oversized_source = create_sized_source(
     first_process.adapter,
@@ -712,7 +712,6 @@ test('a later process discovers shard size without reading and rotates past full
     files,
     max_bytes_per_shard: TEST_MAX_BYTES_PER_SHARD,
   });
-  next_process.fs.on_read = async () => t.fail('append discovery should not read shard content');
   await next_process.adapter.append_sources([{
     key: 'Notes/After-Oversized.md',
     collection_key: 'smart_sources',
@@ -720,11 +719,14 @@ test('a later process discovers shard size without reading and rotates past full
   }]);
 
   const shard_2_path = next_process.adapter.get_ajson_file_path(2);
-  t.is(get_utf8_byte_length(files.get(shard_1_path)), TEST_MAX_BYTES_PER_SHARD + 1);
-  t.is(files.get(shard_2_path).split('\n').length, 1);
+  assert.equal(get_utf8_byte_length(files.get(shard_1_path)), TEST_MAX_BYTES_PER_SHARD + 1);
+  assert.equal(files.get(shard_2_path).split('\n').length, 1);
+  for (const { operations } of [first_process, next_process]) {
+    assert.equal(operations.some(op => op.startsWith('read:')), false);
+  }
 });
 
-test('one oversized source record is written alone before the next shard rotates', async (t) => {
+test('one oversized source record is written alone before the next shard rotates', async () => {
   const { adapter, collection, files } = create_adapter({
     max_bytes_per_shard: TEST_MAX_BYTES_PER_SHARD,
   });
@@ -740,19 +742,19 @@ test('one oversized source record is written alone before the next shard rotates
   const oversized_line = adapter.get_source_ajson(oversized_source);
   const oversized_size_bytes = get_utf8_byte_length(oversized_line);
 
-  t.true(oversized_line.length < TEST_MAX_BYTES_PER_SHARD);
-  t.true(oversized_size_bytes > TEST_MAX_BYTES_PER_SHARD);
+  assert.equal(oversized_line.length < TEST_MAX_BYTES_PER_SHARD, true);
+  assert.equal(oversized_size_bytes > TEST_MAX_BYTES_PER_SHARD, true);
 
   await adapter.append_sources([oversized_source, small_source]);
 
-  t.is(
+  assert.equal(
     get_utf8_byte_length(files.get(adapter.get_ajson_file_path(0))),
     oversized_size_bytes,
   );
-  t.is(files.get(adapter.get_ajson_file_path(1)).split('\n').length, 1);
+  assert.equal(files.get(adapter.get_ajson_file_path(1)).split('\n').length, 1);
 });
 
-test('shards replay numerically and the last physical record wins', async (t) => {
+test('shards replay numerically and the last physical record wins', async () => {
   const {
     adapter,
     collection,
@@ -776,19 +778,19 @@ test('shards replay numerically and the last physical record wins', async (t) =>
   files.set(shard_10_path, `"smart_sources:${source_key}": {"version":"ten"},`);
 
   const data_files = await adapter.list_ajson_data_files();
-  t.deepEqual(data_files.map((info) => info.file_i), [0, 2, 10]);
+  assert.deepEqual(data_files.map((info) => info.file_i), [0, 2, 10]);
 
   await adapter.parse_ajson_files(data_files.slice().reverse());
 
-  t.is(source.data.version, 'ten');
-  t.deepEqual(data_files.map((info) => info.record_count), [2, 2, 1]);
-  t.deepEqual(
+  assert.equal(source.data.version, 'ten');
+  assert.deepEqual(data_files.map((info) => info.record_count), [2, 2, 1]);
+  assert.deepEqual(
     operations.filter((operation) => operation.startsWith('read:')).map((operation) => operation.slice(5)),
     [base_path, shard_2_path, shard_10_path],
   );
 });
 
-test('ordinary append cannot create the commit marker while legacy migration is pending', async (t) => {
+test('ordinary append cannot create the commit marker while legacy migration is pending', async () => {
   const {
     adapter,
     directories,
@@ -796,7 +798,7 @@ test('ordinary append cannot create the commit marker while legacy migration is 
   } = create_adapter();
   directories.add(adapter.legacy_data_dir);
 
-  await t.throwsAsync(
+  await assert.rejects(
     () => adapter.append_sources([{
       key: 'Notes/Deleted.md',
       collection_key: 'smart_sources',
@@ -804,25 +806,23 @@ test('ordinary append cannot create the commit marker while legacy migration is 
     }]),
     { message: 'Cannot append source AJSON before legacy migration is committed.' },
   );
-  await t.throwsAsync(
+  await assert.rejects(
     () => adapter.recover_uncommitted_shards(),
     { message: 'Cannot recover uncommitted source AJSON while legacy migration is pending.' },
   );
 
-  t.false(files.has(adapter.get_ajson_file_path(0)));
+  assert.equal(files.has(adapter.get_ajson_file_path(0)), false);
 });
 
-test('committed shard read errors abort load', async (t) => {
+test('committed shard read errors abort load', async () => {
   const { adapter, files } = create_adapter();
   const base_path = adapter.get_ajson_file_path(0);
   files.set(base_path, { error: 'EIO' });
 
-  const error = await t.throwsAsync(() => adapter.process_load_queue());
-
-  t.is(error.message, `Failed to read AJSON file ${base_path}: EIO`);
+  await assert.rejects(() => adapter.process_load_queue(), { message: `Failed to read AJSON file ${base_path}: EIO` });
 });
 
-test('shard stat errors abort append discovery', async (t) => {
+test('shard stat errors abort append discovery', async () => {
   const { adapter, files, fs } = create_adapter();
   const base_path = adapter.get_ajson_file_path(0);
   files.set(base_path, '"smart_sources:Notes/Test.md": {},');
@@ -830,13 +830,13 @@ test('shard stat errors abort append discovery', async (t) => {
     if (path === base_path) throw new Error('EIO');
   };
 
-  await t.throwsAsync(
+  await assert.rejects(
     () => adapter.get_current_append_file_info(),
     { message: 'EIO' },
   );
 });
 
-test('legacy read errors abort before vector migration and base commit', async (t) => {
+test('legacy read errors abort before vector migration and base commit', async () => {
   const {
     adapter,
     block_collection,
@@ -860,16 +860,14 @@ test('legacy read errors abort before vector migration and base commit', async (
     return 0;
   };
 
-  const error = await t.throwsAsync(() => adapter.process_load_queue());
-
-  t.is(error.message, `Failed to read AJSON file ${legacy_path}: EIO`);
-  t.false(source_migration_called);
-  t.false(block_migration_called);
-  t.false(files.has(adapter.get_ajson_file_path(0)));
-  t.true(files.has(legacy_path));
+  await assert.rejects(() => adapter.process_load_queue(), { message: `Failed to read AJSON file ${legacy_path}: EIO` });
+  assert.equal(source_migration_called, false);
+  assert.equal(block_migration_called, false);
+  assert.equal(files.has(adapter.get_ajson_file_path(0)), false);
+  assert.equal(files.has(legacy_path), true);
 });
 
-test('load-time queue excludes a stale flag for a deselected block', async (t) => {
+test('load-time queue excludes a stale flag for a deselected block', async () => {
   const {
     adapter,
     block_collection,
@@ -892,12 +890,12 @@ test('load-time queue excludes a stale flag for a deselected block', async (t) =
 
   await adapter.process_load_queue();
 
-  t.false(block._queue_embed);
-  t.deepEqual(collection._embed_queue, []);
-  t.deepEqual(block_collection._embed_queue, []);
+  assert.equal(block._queue_embed, false);
+  assert.deepEqual(collection._embed_queue, []);
+  assert.deepEqual(block_collection._embed_queue, []);
 });
 
-test('flat embedding refs trigger model fingerprint migration on load', async (t) => {
+test('flat embedding refs trigger model fingerprint migration on load', async () => {
   const {
     adapter,
     collection,
@@ -927,11 +925,11 @@ test('flat embedding refs trigger model fingerprint migration on load', async (t
 
   await adapter.process_load_queue();
 
-  t.true(migration_called);
-  t.is(source.data.embedding.default.mf_test.file_i, 0);
+  assert.equal(migration_called, true);
+  assert.equal(source.data.embedding.default.mf_test.file_i, 0);
 });
 
-test('initial V2 migration preserves vectors from concatenated source and block records', async (t) => {
+test('initial V2 migration preserves vectors from concatenated source and block records', async () => {
   const {
     adapter,
     block_collection,
@@ -1010,31 +1008,31 @@ test('initial V2 migration preserves vectors from concatenated source and block 
   await adapter.process_load_queue();
 
   const base_path = adapter.get_ajson_file_path(0);
-  t.true(files.has(base_path));
+  assert.equal(files.has(base_path), true);
   const saved = parse_source_line(files.get(base_path), source_key);
-  t.false(Object.prototype.hasOwnProperty.call(saved, 'blocks'));
-  t.deepEqual(Object.keys(saved.blocks_data), ['#Shared']);
-  t.deepEqual(saved.blocks_data['#Shared'].lines, [1, 3]);
-  t.is(saved.blocks_data['#Shared'].payload, 'legacy');
-  t.is(saved.embedding.default.mf_test.file_i, 0);
-  t.is(saved.blocks_data['#Shared'].embedding.default.mf_test.file_i, 0);
-  t.false(Object.prototype.hasOwnProperty.call(saved.blocks_data, '#StandaloneOnly'));
-  t.deepEqual(order, ['source_vectors', 'block_vectors', 'base_commit']);
-  t.false(source._queue_save);
-  t.false(source._queue_import);
-  t.false(block_collection.get(`${source_key}#Shared`)._queue_save);
-  t.deepEqual(collection._embed_queue, []);
-  t.deepEqual(block_collection._embed_queue, []);
+  assert.equal(Object.prototype.hasOwnProperty.call(saved, 'blocks'), false);
+  assert.deepEqual(Object.keys(saved.blocks_data), ['#Shared']);
+  assert.deepEqual(saved.blocks_data['#Shared'].lines, [1, 3]);
+  assert.equal(saved.blocks_data['#Shared'].payload, 'legacy');
+  assert.equal(saved.embedding.default.mf_test.file_i, 0);
+  assert.equal(saved.blocks_data['#Shared'].embedding.default.mf_test.file_i, 0);
+  assert.equal(Object.prototype.hasOwnProperty.call(saved.blocks_data, '#StandaloneOnly'), false);
+  assert.deepEqual(order, ['source_vectors', 'block_vectors', 'base_commit']);
+  assert.equal(source._queue_save, false);
+  assert.equal(source._queue_import, false);
+  assert.equal(block_collection.get(`${source_key}#Shared`)._queue_save, false);
+  assert.deepEqual(collection._embed_queue, []);
+  assert.deepEqual(block_collection._embed_queue, []);
 
   let legacy_read_count = 0;
   fs.on_read = async (path) => {
     if (path.startsWith('multi/')) legacy_read_count += 1;
   };
   await adapter.process_load_queue();
-  t.is(legacy_read_count, 0);
+  assert.equal(legacy_read_count, 0);
 });
 
-test('invalid legacy AJSON aborts before committing the sharded base marker', async (t) => {
+test('invalid legacy AJSON aborts before committing the sharded base marker', async () => {
   const {
     adapter,
     block_collection,
@@ -1062,16 +1060,14 @@ test('invalid legacy AJSON aborts before committing the sharded base marker', as
     return 0;
   };
 
-  const error = await t.throwsAsync(() => adapter.process_load_queue());
-
-  t.true(error.message.startsWith(`Failed to parse legacy AJSON file ${legacy_path}:`));
-  t.false(source_migration_called);
-  t.false(block_migration_called);
-  t.false(files.has(adapter.get_ajson_file_path(0)));
-  t.true(files.has(legacy_path));
+  await assert.rejects(() => adapter.process_load_queue(), err => err.message.startsWith(`Failed to parse legacy AJSON file ${legacy_path}:`));
+  assert.equal(source_migration_called, false);
+  assert.equal(block_migration_called, false);
+  assert.equal(files.has(adapter.get_ajson_file_path(0)), false);
+  assert.equal(files.has(legacy_path), true);
 });
 
-test('compaction fails when an obsolete shard remains after removal', async (t) => {
+test('compaction fails when an obsolete shard remains after removal', async () => {
   const {
     adapter,
     collection,
@@ -1089,15 +1085,15 @@ test('compaction fails when an obsolete shard remains after removal', async (t) 
     if (path === obsolete_path) files.set(path, obsolete_content);
   };
 
-  await t.throwsAsync(
+  await assert.rejects(
     () => adapter.compact_shards(),
     { message: `Failed to remove obsolete AJSON shard ${obsolete_path}` },
   );
 
-  t.true(files.has(obsolete_path));
+  assert.equal(files.has(obsolete_path), true);
 });
 
-test('legacy migration does not commit the base while an obsolete shard remains', async (t) => {
+test('legacy migration does not commit the base while an obsolete shard remains', async () => {
   const {
     adapter,
     collection,
@@ -1114,16 +1110,16 @@ test('legacy migration does not commit the base while an obsolete shard remains'
     if (path === obsolete_path) files.set(path, obsolete_content);
   };
 
-  await t.throwsAsync(
+  await assert.rejects(
     () => adapter.commit_legacy_migration(),
     { message: `Failed to remove obsolete AJSON shard ${obsolete_path}` },
   );
 
-  t.false(files.has(base_path));
-  t.true(files.has(obsolete_path));
+  assert.equal(files.has(base_path), false);
+  assert.equal(files.has(obsolete_path), true);
 });
 
-test('save, append, and rewrite operations share one AJSON write chain', async (t) => {
+test('save, append, and rewrite operations share one AJSON write chain', async () => {
   const { adapter } = create_adapter();
   const calls = [];
   let active_count = 0;
@@ -1148,8 +1144,8 @@ test('save, append, and rewrite operations share one AJSON write chain', async (
     adapter.compact_shards(),
   ]);
 
-  t.is(max_active_count, 1);
-  t.deepEqual(calls, [
+  assert.equal(max_active_count, 1);
+  assert.deepEqual(calls, [
     'start:save',
     'end:save',
     'start:append',
@@ -1159,7 +1155,7 @@ test('save, append, and rewrite operations share one AJSON write chain', async (
   ]);
 });
 
-test('queued save rechecks embedding deferral before writing refs', async (t) => {
+test('queued save rechecks embedding deferral before writing refs', async () => {
   const { adapter, collection } = create_adapter();
   const source = create_source(collection, { queue_save: true });
 
@@ -1177,11 +1173,11 @@ test('queued save rechecks embedding deferral before writing refs', async (t) =>
   release_previous_write();
   await save_promise;
 
-  t.false(append_called);
-  t.true(source._queue_save);
+  assert.equal(append_called, false);
+  assert.equal(source._queue_save, true);
 });
 
-test('changes queued during an append remain queued', async (t) => {
+test('changes queued during an append remain queued', async () => {
   const { adapter, block_collection, collection } = create_adapter();
   const source = create_source(collection, {
     data: {
@@ -1209,8 +1205,8 @@ test('changes queued during an append remain queued', async (t) => {
     finish_append = resolve;
   });
   adapter._append_sources = async () => {
-    t.false(source._queue_save);
-    t.false(block._queue_save);
+    assert.equal(source._queue_save, false);
+    assert.equal(block._queue_save, false);
     mark_append_started();
     await append_finished;
   };
@@ -1222,11 +1218,11 @@ test('changes queued during an append remain queued', async (t) => {
   finish_append();
   await save_promise;
 
-  t.true(source._queue_save);
-  t.true(block._queue_save);
+  assert.equal(source._queue_save, true);
+  assert.equal(block._queue_save, true);
 });
 
-test('failed append restores source and block save flags', async (t) => {
+test('failed append restores source and block save flags', async () => {
   const { adapter, block_collection, collection } = create_adapter();
   const source = create_source(collection, {
     data: {
@@ -1248,26 +1244,26 @@ test('failed append restores source and block save flags', async (t) => {
     throw new Error('append failed');
   };
 
-  await t.throwsAsync(
+  await assert.rejects(
     () => adapter.process_save_queue(),
     { message: 'append failed' },
   );
 
-  t.true(source._queue_save);
-  t.true(block._queue_save);
+  assert.equal(source._queue_save, true);
+  assert.equal(block._queue_save, true);
 });
 
-test('Compaction refuses to run while embedding saves are deferred', async (t) => {
+test('Compaction refuses to run while embedding saves are deferred', async () => {
   const { adapter, collection } = create_adapter();
   collection._defer_embed_saves = true;
 
-  await t.throwsAsync(
+  await assert.rejects(
     () => adapter.compact_shards(),
     { message: 'Cannot compact AJSON data while embedding saves are deferred.' },
   );
 });
 
-test('Compaction does not clear changes queued during its rewrite', async (t) => {
+test('Compaction does not clear changes queued during its rewrite', async () => {
   const { adapter, block_collection, collection, fs } = create_adapter();
   const source = create_source(collection, {
     data: {
@@ -1292,12 +1288,12 @@ test('Compaction does not clear changes queued during its rewrite', async (t) =>
 
   await adapter.compact_shards();
 
-  t.true(source._queue_save);
-  t.true(block._queue_save);
+  assert.equal(source._queue_save, true);
+  assert.equal(block._queue_save, true);
 });
 
 
-test('Source Data Optimize persists vectors before embedding refs', async (t) => {
+test('Source Data Optimize persists vectors before embedding refs', async () => {
   const { adapter, block_collection, collection, fs } = create_adapter();
   const order = [];
   collection.embeddings = create_optimization_embeddings(fs, 'smart_sources', []);
@@ -1309,16 +1305,16 @@ test('Source Data Optimize persists vectors before embedding refs', async (t) =>
 
   const plan = await adapter.optimize_source_data();
 
-  t.deepEqual(order, [
+  assert.deepEqual(order, [
     'source vectors',
     'block vectors',
     'block refs',
     'source refs',
   ]);
-  t.truthy(plan.stats);
+  assert.ok(plan.stats);
 });
 
-test('Source Data Optimize does not persist refs or temporary files when vector persistence fails', async (t) => {
+test('Source Data Optimize does not persist refs or temporary files when vector persistence fails', async () => {
   const {
     adapter,
     block_collection,
@@ -1337,16 +1333,16 @@ test('Source Data Optimize does not persist refs or temporary files when vector 
   block_collection.process_save_queue = async () => { order.push('block refs'); };
   collection.process_save_queue = async () => { order.push('source refs'); };
 
-  await t.throwsAsync(
+  await assert.rejects(
     () => adapter.write_optimized_source_data_files(),
     { message: 'vector save failed' },
   );
 
-  t.deepEqual(order, ['source vectors']);
-  t.false(operations.some((operation) => operation.includes('.optimize.tmp')));
+  assert.deepEqual(order, ['source vectors']);
+  assert.equal(operations.some((operation) => operation.includes('.optimize.tmp')), false);
 });
 
-test('Source Data Optimize rejects any existing backup in either data directory', async (t) => {
+test('Source Data Optimize rejects any existing backup in either data directory', async () => {
   for (const backup_path of [
     'smart_sources/smart_sources_9.ajson.backup',
     'smart_blocks/mf_old.backup',
@@ -1363,16 +1359,16 @@ test('Source Data Optimize rejects any existing backup in either data directory'
     block_collection.embeddings = create_optimization_embeddings(fs, 'smart_blocks', []);
     files.set(backup_path, new ArrayBuffer(0));
 
-    await t.throwsAsync(
+    await assert.rejects(
       () => adapter.write_optimized_source_data_files(),
       { message: `Source data optimization backup already exists: ${backup_path}` },
     );
 
-    t.false(operations.some((operation) => operation.includes('.optimize.tmp')));
+    assert.equal(operations.some((operation) => operation.includes('.optimize.tmp')), false);
   }
 });
 
-test('Finish optimization rechecks for backups before unloading or renaming', async (t) => {
+test('Finish optimization rechecks for backups before unloading or renaming', async () => {
   const {
     adapter,
     block_collection,
@@ -1397,7 +1393,7 @@ test('Finish optimization rechecks for backups before unloading or renaming', as
   };
 
   try {
-    await t.throwsAsync(
+    await assert.rejects(
       () => adapter.finish_source_data_optimization(plan),
       { message: `Source data optimization backup already exists: ${backup_path}` },
     );
@@ -1406,16 +1402,16 @@ test('Finish optimization rechecks for backups before unloading or renaming', as
     else globalThis.window = previous_window;
   }
 
-  t.false(collection.embeddings.unloaded);
-  t.false(block_collection.embeddings.unloaded);
-  t.is(
+  assert.equal(collection.embeddings.unloaded, false);
+  assert.equal(block_collection.embeddings.unloaded, false);
+  assert.equal(
     operations.filter((operation) => operation.startsWith('rename:')).length,
     rename_count,
   );
-  t.is(reload_count, 0);
+  assert.equal(reload_count, 0);
 });
 
-test('Finish optimization validates temporary file sizes before unloading or renaming', async (t) => {
+test('Finish optimization validates temporary file sizes before unloading or renaming', async () => {
   const {
     adapter,
     block_collection,
@@ -1455,7 +1451,7 @@ test('Finish optimization validates temporary file sizes before unloading or ren
   };
 
   try {
-    await t.throwsAsync(
+    await assert.rejects(
       () => adapter.finish_source_data_optimization(plan),
       {
         message: `Failed to validate source data optimization temporary file ${temporary_path}.`,
@@ -1466,18 +1462,18 @@ test('Finish optimization validates temporary file sizes before unloading or ren
     else globalThis.window = previous_window;
   }
 
-  t.false(collection.embeddings.unloaded);
-  t.false(block_collection.embeddings.unloaded);
-  t.is(
+  assert.equal(collection.embeddings.unloaded, false);
+  assert.equal(block_collection.embeddings.unloaded, false);
+  assert.equal(
     operations.filter((operation) => operation.startsWith('rename:')).length,
     rename_count,
   );
-  t.true(files.has(source_vector_path));
-  t.false(files.has(`${source_vector_path}.backup`));
-  t.is(reload_count, 0);
+  assert.equal(files.has(source_vector_path), true);
+  assert.equal(files.has(`${source_vector_path}.backup`), false);
+  assert.equal(reload_count, 0);
 });
 
-test('Source Data Optimize writes dense vectors and remapped temporary source data without mutating live data', async (t) => {
+test('Source Data Optimize writes dense vectors and remapped temporary source data without mutating live data', async () => {
   const {
     adapter,
     block_collection,
@@ -1588,49 +1584,49 @@ test('Source Data Optimize writes dense vectors and remapped temporary source da
   const plan = await adapter.write_optimized_source_data_files();
   const optimized = parse_optimized_sources(plan, files);
 
-  t.deepEqual(
+  assert.deepEqual(
     get_float_values(files, `${source_vector_path}.optimize.tmp`),
     [10, 11, 30, 31],
   );
-  t.deepEqual(
+  assert.deepEqual(
     get_float_values(files, `${block_vector_path}.optimize.tmp`),
     [300, 301],
   );
-  t.is(optimized['Notes/A.md'].embedding.default.mf_test.file_i, 1);
-  t.is(optimized['Notes/B.md'].embedding.default.mf_test.file_i, 0);
-  t.is(
+  assert.equal(optimized['Notes/A.md'].embedding.default.mf_test.file_i, 1);
+  assert.equal(optimized['Notes/B.md'].embedding.default.mf_test.file_i, 0);
+  assert.equal(
     optimized['Notes/A.md'].blocks_data['#Selected'].embedding.default.mf_test.file_i,
     0,
   );
-  t.false(Boolean(
+  assert.equal(Boolean(
     optimized['Notes/A.md'].blocks_data['#Inactive'].embedding.default?.mf_test
-  ));
-  t.is(
+  ), false);
+  assert.equal(
     optimized['Notes/A.md'].blocks_data['#Inactive'].embedding.default.mf_old.file_i,
     7,
   );
-  t.false(Boolean(
+  assert.equal(Boolean(
     optimized['Notes/A.md'].blocks_data['#Stale'].embedding.default?.mf_test
-  ));
-  t.deepEqual(optimized['Notes/A.md'].embedding.history, [
+  ), false);
+  assert.deepEqual(optimized['Notes/A.md'].embedding.history, [
     { file: 'mf_old', file_i: 4, read_hash: 'older-source', at: 1 },
   ]);
-  t.deepEqual(
+  assert.deepEqual(
     optimized['Notes/A.md'].blocks_data['#Selected'].embedding.history,
     [],
   );
-  t.is(plan.stats.unexpected_refs_removed, 1);
-  t.is(plan.stats.removed_refs, 2);
-  t.is(plan.stats.removed_history_refs, 2);
-  t.is(plan.stats.retained_source_rows, 2);
-  t.is(plan.stats.retained_block_rows, 1);
-  t.is(JSON.stringify(source_a.data), before_source_a);
-  t.is(JSON.stringify(source_b.data), before_source_b);
-  t.is(files.get(adapter.get_ajson_file_path(0)), 'old base');
-  t.is(files.get(adapter.get_ajson_file_path(1)), 'old shard');
+  assert.equal(plan.stats.unexpected_refs_removed, 1);
+  assert.equal(plan.stats.removed_refs, 2);
+  assert.equal(plan.stats.removed_history_refs, 2);
+  assert.equal(plan.stats.retained_source_rows, 2);
+  assert.equal(plan.stats.retained_block_rows, 1);
+  assert.equal(JSON.stringify(source_a.data), before_source_a);
+  assert.equal(JSON.stringify(source_b.data), before_source_b);
+  assert.equal(files.get(adapter.get_ajson_file_path(0)), 'old base');
+  assert.equal(files.get(adapter.get_ajson_file_path(1)), 'old shard');
 });
 
-test('Finish optimization backs up every canonical file, promotes temporary files, and reloads', async (t) => {
+test('Finish optimization backs up every canonical file, promotes temporary files, and reloads', async () => {
   const {
     adapter,
     block_collection,
@@ -1693,34 +1689,34 @@ test('Finish optimization backs up every canonical file, promotes temporary file
     else globalThis.window = previous_window;
   }
 
-  t.deepEqual(
+  assert.deepEqual(
     get_float_values(files, source_vector_path),
     Array.from(new Float32Array(optimized_source_vectors)),
   );
-  t.deepEqual(
+  assert.deepEqual(
     get_float_values(files, block_vector_path),
     Array.from(new Float32Array(optimized_block_vectors)),
   );
-  t.deepEqual(
+  assert.deepEqual(
     get_float_values(files, `${source_vector_path}.backup`),
     Array.from(new Float32Array(old_source_vectors)),
   );
-  t.deepEqual(
+  assert.deepEqual(
     get_float_values(files, `${block_vector_path}.backup`),
     Array.from(new Float32Array(old_block_vectors)),
   );
-  t.is(files.get(adapter.get_ajson_file_path(0)), optimized_source_data);
-  t.is(files.get(`${adapter.get_ajson_file_path(0)}.backup`), 'old base');
-  t.is(files.get(`${adapter.get_ajson_file_path(1)}.backup`), 'obsolete shard');
-  t.false(files.has(adapter.get_ajson_file_path(1)));
-  t.false(files.has(`${source_vector_path}.optimize.tmp`));
-  t.false(files.has(`${block_vector_path}.optimize.tmp`));
-  t.true(collection.embeddings.unloaded);
-  t.true(block_collection.embeddings.unloaded);
-  t.is(reload_count, 1);
+  assert.equal(files.get(adapter.get_ajson_file_path(0)), optimized_source_data);
+  assert.equal(files.get(`${adapter.get_ajson_file_path(0)}.backup`), 'old base');
+  assert.equal(files.get(`${adapter.get_ajson_file_path(1)}.backup`), 'obsolete shard');
+  assert.equal(files.has(adapter.get_ajson_file_path(1)), false);
+  assert.equal(files.has(`${source_vector_path}.optimize.tmp`), false);
+  assert.equal(files.has(`${block_vector_path}.optimize.tmp`), false);
+  assert.equal(collection.embeddings.unloaded, true);
+  assert.equal(block_collection.embeddings.unloaded, true);
+  assert.equal(reload_count, 1);
 });
 
-test('Finish optimization replaces prior backups with current environment data when confirmed', async (t) => {
+test('Finish optimization replaces prior backups with current environment data when confirmed', async () => {
   const {
     adapter,
     block_collection,
@@ -1747,10 +1743,10 @@ test('Finish optimization replaces prior backups with current environment data w
   const plan = await adapter.optimize_source_data({
     replace_existing_backups: true,
   });
-  t.deepEqual(get_float_values(files, `${source_vector_path}.backup`), [9, 9]);
-  t.deepEqual(get_float_values(files, `${block_vector_path}.backup`), [8, 8]);
-  t.is(files.get(`${source_data_path}.backup`), 'prior source data');
-  t.is(files.get('smart_sources/smart_sources_9.ajson.backup'), 'stale prior shard');
+  assert.deepEqual(get_float_values(files, `${source_vector_path}.backup`), [9, 9]);
+  assert.deepEqual(get_float_values(files, `${block_vector_path}.backup`), [8, 8]);
+  assert.equal(files.get(`${source_data_path}.backup`), 'prior source data');
+  assert.equal(files.get('smart_sources/smart_sources_9.ajson.backup'), 'stale prior shard');
 
   let reload_count = 0;
   const previous_window = globalThis.window;
@@ -1767,17 +1763,17 @@ test('Finish optimization replaces prior backups with current environment data w
     else globalThis.window = previous_window;
   }
 
-  t.deepEqual(get_float_values(files, `${source_vector_path}.backup`), [1, 2]);
-  t.deepEqual(get_float_values(files, `${block_vector_path}.backup`), [3, 4]);
-  t.is(files.get(`${source_data_path}.backup`), 'current source data');
-  t.false(files.has('smart_sources/smart_sources_9.ajson.backup'));
-  t.deepEqual(get_float_values(files, source_vector_path), []);
-  t.deepEqual(get_float_values(files, block_vector_path), []);
-  t.is(files.get(source_data_path), '');
-  t.is(reload_count, 1);
+  assert.deepEqual(get_float_values(files, `${source_vector_path}.backup`), [1, 2]);
+  assert.deepEqual(get_float_values(files, `${block_vector_path}.backup`), [3, 4]);
+  assert.equal(files.get(`${source_data_path}.backup`), 'current source data');
+  assert.equal(files.has('smart_sources/smart_sources_9.ajson.backup'), false);
+  assert.deepEqual(get_float_values(files, source_vector_path), []);
+  assert.deepEqual(get_float_values(files, block_vector_path), []);
+  assert.equal(files.get(source_data_path), '');
+  assert.equal(reload_count, 1);
 });
 
-test('Confirmed backup replacement preserves prior backups when temporary validation fails', async (t) => {
+test('Confirmed backup replacement preserves prior backups when temporary validation fails', async () => {
   const {
     adapter,
     block_collection,
@@ -1797,19 +1793,19 @@ test('Confirmed backup replacement preserves prior backups when temporary valida
   const temporary_path = plan.vector_files[0].temporary_path;
   files.set(temporary_path, new ArrayBuffer(4));
 
-  await t.throwsAsync(
+  await assert.rejects(
     () => adapter.finish_source_data_optimization(plan),
     {
       message: `Failed to validate source data optimization temporary file ${temporary_path}.`,
     },
   );
 
-  t.is(files.get(backup_path), prior_backup);
-  t.false(collection.embeddings.unloaded);
-  t.false(block_collection.embeddings.unloaded);
+  assert.equal(files.get(backup_path), prior_backup);
+  assert.equal(collection.embeddings.unloaded, false);
+  assert.equal(block_collection.embeddings.unloaded, false);
 });
 
-test('Source Data Optimize refuses to overwrite an existing backup before writing temporary files', async (t) => {
+test('Source Data Optimize refuses to overwrite an existing backup before writing temporary files', async () => {
   const {
     adapter,
     block_collection,
@@ -1823,15 +1819,15 @@ test('Source Data Optimize refuses to overwrite an existing backup before writin
   const backup_path = `${collection.embeddings.get_file_path()}.backup`;
   files.set(backup_path, new ArrayBuffer(0));
 
-  await t.throwsAsync(
+  await assert.rejects(
     () => adapter.write_optimized_source_data_files(),
     { message: `Source data optimization backup already exists: ${backup_path}` },
   );
 
-  t.false(operations.some((operation) => operation.includes('.optimize.tmp')));
+  assert.equal(operations.some((operation) => operation.includes('.optimize.tmp')), false);
 });
 
-test('Finish optimization does not reload when a rename fails and leaves files for manual restoration', async (t) => {
+test('Finish optimization does not reload when a rename fails and leaves files for manual restoration', async () => {
   const {
     adapter,
     block_collection,
@@ -1873,7 +1869,7 @@ test('Finish optimization does not reload when a rename fails and leaves files f
   };
 
   try {
-    await t.throwsAsync(
+    await assert.rejects(
       () => adapter.finish_source_data_optimization(plan),
       { message: 'rename failed' },
     );
@@ -1882,15 +1878,15 @@ test('Finish optimization does not reload when a rename fails and leaves files f
     else globalThis.window = previous_window;
   }
 
-  t.is(reload_count, 0);
-  t.true(files.has(`${source_vector_path}.backup`));
-  t.true(files.has(`${block_vector_path}.backup`));
-  t.true(files.has(`${adapter.get_ajson_file_path(0)}.backup`));
-  t.true(files.has(failed_temp_path));
-  t.false(files.has(adapter.get_ajson_file_path(0)));
+  assert.equal(reload_count, 0);
+  assert.equal(files.has(`${source_vector_path}.backup`), true);
+  assert.equal(files.has(`${block_vector_path}.backup`), true);
+  assert.equal(files.has(`${adapter.get_ajson_file_path(0)}.backup`), true);
+  assert.equal(files.has(failed_temp_path), true);
+  assert.equal(files.has(adapter.get_ajson_file_path(0)), false);
 });
 
-test('Source Data Optimize writes size-bounded temporary AJSON shards', async (t) => {
+test('Source Data Optimize writes size-bounded temporary AJSON shards', async () => {
   const {
     adapter,
     block_collection,
@@ -1914,18 +1910,18 @@ test('Source Data Optimize writes size-bounded temporary AJSON shards', async (t
   const plan = await adapter.write_optimized_source_data_files();
   const optimized = parse_optimized_sources(plan, files);
 
-  t.is(plan.new_source_files.length, 3);
-  t.deepEqual(Object.keys(optimized).sort(), [
+  assert.equal(plan.new_source_files.length, 3);
+  assert.deepEqual(Object.keys(optimized).sort(), [
     'Notes/A.md',
     'Notes/B.md',
     'Notes/C.md',
   ]);
   plan.new_source_files.forEach((file) => {
-    t.true(file.expected_bytes <= adapter.max_bytes_per_shard);
+    assert.equal(file.expected_bytes <= adapter.max_bytes_per_shard, true);
   });
 });
 
-test('Source Data Optimize rejects unresolved block selection and legacy refs', async (t) => {
+test('Source Data Optimize rejects unresolved block selection and legacy refs', async () => {
   const first = create_adapter();
   first.collection.embeddings = create_optimization_embeddings(first.fs, 'smart_sources', []);
   first.block_collection.embeddings = create_optimization_embeddings(first.fs, 'smart_blocks', []);
@@ -1939,7 +1935,7 @@ test('Source Data Optimize rejects unresolved block selection and legacy refs', 
     },
   });
 
-  await t.throwsAsync(
+  await assert.rejects(
     () => first.adapter.write_optimized_source_data_files(),
     { message: 'Cannot optimize source data while Notes/Reimport.md requires re-import.' },
   );
@@ -1963,7 +1959,7 @@ test('Source Data Optimize rejects unresolved block selection and legacy refs', 
     },
   });
 
-  await t.throwsAsync(
+  await assert.rejects(
     () => second.adapter.write_optimized_source_data_files(),
     { message: 'Cannot optimize source data with legacy embedding refs: Notes/Legacy.md' },
   );

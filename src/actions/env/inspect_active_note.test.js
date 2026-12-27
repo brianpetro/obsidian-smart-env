@@ -1,7 +1,8 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { force_re_import_source } from './inspect_active_note.js';
 
-test('force re-import queues the inspected source and runs the collection immediately', async (t) => {
+test('force re-import queues the inspected source and runs the collection immediately', async () => {
   const calls = [];
   const source = {
     key: 'Notes/Test.md',
@@ -21,7 +22,7 @@ test('force re-import queues the inspected source and runs the collection immedi
 
   await force_re_import_source(source);
 
-  t.deepEqual(calls, [
+  assert.deepEqual(calls, [
     {
       action: 'queue',
       event_meta: {
@@ -35,15 +36,11 @@ test('force re-import queues the inspected source and runs the collection immedi
   ]);
 });
 
-test('force re-import rejects a source without an available collection pipeline', async (t) => {
-  const error = await t.throwsAsync(
-    force_re_import_source({ key: 'Notes/Test.md' }),
-  );
-
-  t.is(error.message, 'Source re-import is unavailable');
+test('force re-import rejects a source without an available collection pipeline', async () => {
+  await assert.rejects(force_re_import_source({ key: 'Notes/Test.md' }), { message: 'Source re-import is unavailable' });
 });
 
-test('force re-import rejects when the source remains queued after the run', async (t) => {
+test('force re-import rejects when the source remains queued after the run', async () => {
   const source = {
     key: 'Notes/Test.md',
     _queue_import: false,
@@ -55,7 +52,5 @@ test('force re-import rejects when the source remains queued after the run', asy
     },
   };
 
-  const error = await t.throwsAsync(force_re_import_source(source));
-
-  t.is(error.message, 'Source re-import did not complete and remains queued');
+  await assert.rejects(force_re_import_source(source), { message: 'Source re-import did not complete and remains queued' });
 });

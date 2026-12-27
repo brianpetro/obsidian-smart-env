@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { context_suggest_sources } from './sources.js';
 
 const create_context = () => ({
@@ -21,22 +22,22 @@ const create_context = () => ({
   add_item() {},
 });
 
-test('context_suggest_sources defaults to note source file types', (t) => {
+test('context_suggest_sources defaults to note source file types', () => {
   const suggestions = context_suggest_sources.call(create_context());
 
-  t.deepEqual(suggestions.map(({ key }) => key), [
+  assert.deepEqual(suggestions.map(({ key }) => key), [
     'note.md',
     'dashboard.base',
     'map.canvas',
   ]);
 });
 
-test('context_suggest_sources accepts a source filter override', (t) => {
+test('context_suggest_sources accepts a source filter override', () => {
   const suggestions = context_suggest_sources.call(create_context(), {
     source_filter: (source) => source.is_media === true,
   });
 
-  t.deepEqual(suggestions.map(({ key }) => key), [
+  assert.deepEqual(suggestions.map(({ key }) => key), [
     'drawing.excalidraw.md',
     'image.png',
   ]);

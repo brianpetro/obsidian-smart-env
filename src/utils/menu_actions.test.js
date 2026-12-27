@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import {
   build_menu,
   resolve_menu_actions,
@@ -77,7 +78,7 @@ function create_menu_document() {
 
 const menu_title_text = (item) => typeof item.title === 'string' ? item.title : item.title.textContent;
 
-test('resolve_menu_actions returns visible action metadata in menu order', (t) => {
+test('resolve_menu_actions returns visible action metadata in menu order', () => {
   const env = {
     config: {
       actions: {
@@ -141,7 +142,7 @@ test('resolve_menu_actions returns visible action metadata in menu order', (t) =
     disable_second: true,
   });
 
-  t.deepEqual(without_run(actions), [
+  assert.deepEqual(without_run(actions), [
     {
       action_key: 'first_action',
       title: 'First',
@@ -163,7 +164,7 @@ test('resolve_menu_actions returns visible action metadata in menu order', (t) =
   ]);
 });
 
-test('resolve_menu_actions does not execute custom menu builders', (t) => {
+test('resolve_menu_actions does not execute custom menu builders', () => {
   let build_call_ct = 0;
   const env = {
     config: {
@@ -187,15 +188,15 @@ test('resolve_menu_actions does not execute custom menu builders', (t) => {
 
   const actions = resolve_menu_actions(env, 'test:menu', scope);
 
-  t.is(build_call_ct, 0);
-  t.is(actions.length, 1);
-  t.true(actions[0].menu_only);
+  assert.equal(build_call_ct, 0);
+  assert.equal(actions.length, 1);
+  assert.equal(actions[0].menu_only, true);
 
   build_menu(env, 'test:menu', create_menu(), scope);
-  t.is(build_call_ct, 1);
+  assert.equal(build_call_ct, 1);
 });
 
-test('resolved action run forwards only semantic params', async (t) => {
+test('resolved action run forwards only semantic params', async t => {
   let action_this = null;
   let action_params = null;
   const base_event = { type: 'contextmenu' };
@@ -228,11 +229,7 @@ test('resolved action run forwards only semantic params', async (t) => {
     env,
     marker: 'natural scope',
   };
-  env.actions = {
-    runnable_action() {
-      t.fail('Menu execution must not use env.actions.');
-    },
-  };
+  env.actions = { runnable_action: t.mock.fn() };
 
   const [action] = resolve_menu_actions(env, 'test:menu', scope, {
     from_build: 'build',
@@ -250,24 +247,25 @@ test('resolved action run forwards only semantic params', async (t) => {
     event_source: 'test.direct',
   });
 
-  t.is(result, 'ran');
-  t.is(action_this, scope);
-  t.is(action_params.from_build, 'build');
-  t.is(action_params.from_spec, 'build');
-  t.is(action_params.from_run, 'run');
-  t.is(action_params.click_event, explicit_click_event);
-  t.is(
+  assert.equal(env.actions.runnable_action.mock.callCount(), 0);
+  assert.equal(result, 'ran');
+  assert.equal(action_this, scope);
+  assert.equal(action_params.from_build, 'build');
+  assert.equal(action_params.from_spec, 'build');
+  assert.equal(action_params.from_run, 'run');
+  assert.equal(action_params.click_event, explicit_click_event);
+  assert.equal(
     action_params.event_source,
     'menu:test:menu:runnable_action',
   );
-  t.false(Object.hasOwn(action_params, 'event'));
-  t.false(Object.hasOwn(action_params, 'click_args'));
-  t.false(Object.hasOwn(action_params, 'menu_ctx'));
-  t.false(Object.hasOwn(action_params, 'menu_key'));
-  t.false(Object.hasOwn(action_params, 'action_key'));
+  assert.equal(Object.hasOwn(action_params, 'event'), false);
+  assert.equal(Object.hasOwn(action_params, 'click_args'), false);
+  assert.equal(Object.hasOwn(action_params, 'menu_ctx'), false);
+  assert.equal(Object.hasOwn(action_params, 'menu_key'), false);
+  assert.equal(Object.hasOwn(action_params, 'action_key'), false);
 });
 
-test('native click events require explicit placement selection', async (t) => {
+test('native click events require explicit placement selection', async () => {
   const calls = [];
   const base_event = { type: 'contextmenu' };
   const env = {
@@ -296,7 +294,7 @@ test('native click events require explicit placement selection', async (t) => {
           menus: {
             'test:menu': {
               params(_menu_ctx, event) {
-                t.is(this.params.event, base_event);
+                assert.equal(this.params.event, base_event);
                 return { event };
               },
             },
@@ -314,7 +312,7 @@ test('native click events require explicit placement selection', async (t) => {
   await menu.items[0].on_click(event, 'ignored');
   await menu.items[1].on_click(event, 'ignored');
 
-  t.deepEqual(calls, [
+  assert.deepEqual(calls, [
     {
       action_key: 'event_action',
       params: {
@@ -331,7 +329,7 @@ test('native click events require explicit placement selection', async (t) => {
   ]);
 });
 
-test('resolved disabled action fails closed without executing', async (t) => {
+test('resolved disabled action fails closed without executing', async () => {
   let action_call_ct = 0;
   const env = {
     config: {
@@ -354,11 +352,11 @@ test('resolved disabled action fails closed without executing', async (t) => {
   const [action] = resolve_menu_actions(env, 'test:menu', scope);
   const result = await action.run();
 
-  t.false(result);
-  t.is(action_call_ct, 0);
+  assert.equal(result, false);
+  assert.equal(action_call_ct, 0);
 });
 
-test('build_menu and resolve_menu_actions share presentation metadata', (t) => {
+test('build_menu and resolve_menu_actions share presentation metadata', () => {
   const env = {
     config: {
       actions: {
@@ -383,11 +381,11 @@ test('build_menu and resolve_menu_actions share presentation metadata', (t) => {
   const [resolved] = resolve_menu_actions(env, 'test:menu', scope);
   const [built] = menu.items;
 
-  t.is(built._action_key, resolved.action_key);
-  t.is(built.title, resolved.title);
-  t.is(built.icon, resolved.icon);
-  t.is(built.disabled, resolved.disabled);
-  t.is(built._order, resolved.order);
+  assert.equal(built._action_key, resolved.action_key);
+  assert.equal(built.title, resolved.title);
+  assert.equal(built.icon, resolved.icon);
+  assert.equal(built.disabled, resolved.disabled);
+  assert.equal(built._order, resolved.order);
 });
 
 function create_command_menu() {
@@ -424,92 +422,92 @@ function create_command_menu() {
   return { env, plugin, action, labels, lookups, calls, render, document_ref };
 }
 
-test('command menus use the current native shortcut label without changing direct-action titles', async (t) => {
+test('command menus use the current native shortcut label without changing direct-action titles', async () => {
   const f = create_command_menu();
   f.labels.set('test-plugin:run', 'Ctrl+P');
   const item = f.render();
-  t.is(item.title.nodeType, 11);
-  t.is(menu_title_text(item), 'Run Ctrl+P');
+  assert.equal(item.title.nodeType, 11);
+  assert.equal(menu_title_text(item), 'Run Ctrl+P');
   const container = item.title.childNodes[0];
-  t.is(container.className, 'smart-menu-action-title');
+  assert.equal(container.className, 'smart-menu-action-title');
   const shortcut = container.childNodes.at(-1);
-  t.is(shortcut.tagName, 'SPAN');
-  t.is(shortcut.className, 'smart-menu-action-hotkey');
-  t.deepEqual(shortcut.style, {});
-  t.deepEqual(f.lookups, ['test-plugin:run']);
+  assert.equal(shortcut.tagName, 'SPAN');
+  assert.equal(shortcut.className, 'smart-menu-action-hotkey');
+  assert.deepEqual(shortcut.style, {});
+  assert.deepEqual(f.lookups, ['test-plugin:run']);
   await item.on_click();
-  t.is(f.calls.length, 1);
-  t.is(f.calls[0].event_source, 'menu:test:menu:run_action');
-  t.is(resolve_menu_actions(f.env, 'test:menu', { env: f.env })[0].title, 'Run');
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls[0].event_source, 'menu:test:menu:run_action');
+  assert.equal(resolve_menu_actions(f.env, 'test:menu', { env: f.env })[0].title, 'Run');
 
   // Reopening reads native settings again; cleared bindings must not revive exported defaults.
   f.labels.set('test-plugin:run', 'Alt+P');
-  t.is(menu_title_text(f.render()), 'Run Alt+P');
+  assert.equal(menu_title_text(f.render()), 'Run Alt+P');
   f.labels.set('test-plugin:run', '');
-  t.is(f.render().title, 'Run');
+  assert.equal(f.render().title, 'Run');
 });
 
-test('explicit menu shortcut labels use the current context and take precedence over commands', (t) => {
+test('explicit menu shortcut labels use the current context and take precedence over commands', () => {
   const f = create_command_menu();
   f.labels.set('test-plugin:run', 'Ctrl+P');
   f.action.menus['test:menu'].hotkey = 'Ctrl+Down';
-  t.is(menu_title_text(f.render()), 'Run Ctrl+Down');
+  assert.equal(menu_title_text(f.render()), 'Run Ctrl+Down');
   f.action.menus['test:menu'].hotkey = function() {
-    t.is(this.env, f.env);
-    t.is(this.scope.env, f.env);
-    t.is(this.action_key, 'run_action');
+    assert.equal(this.env, f.env);
+    assert.equal(this.scope.env, f.env);
+    assert.equal(this.action_key, 'run_action');
     return 'Ctrl+Shift+A';
   };
-  t.is(menu_title_text(f.render()), 'Run Ctrl+Shift+A');
-  t.deepEqual(f.lookups, []);
+  assert.equal(menu_title_text(f.render()), 'Run Ctrl+Shift+A');
+  assert.deepEqual(f.lookups, []);
 });
 
-test('an explicit empty menu shortcut suppresses command fallback without affecting execution', async (t) => {
+test('an explicit empty menu shortcut suppresses command fallback without affecting execution', async () => {
   const f = create_command_menu();
   f.labels.set('test-plugin:run', 'Ctrl+P');
   f.action.menus['test:menu'].hotkey = () => '';
   const item = f.render();
-  t.is(item.title, 'Run');
-  t.deepEqual(f.lookups, []);
+  assert.equal(item.title, 'Run');
+  assert.deepEqual(f.lookups, []);
   await item.on_click();
-  t.is(f.calls.length, 1);
+  assert.equal(f.calls.length, 1);
 });
 
-test('native hotkey formatting stays intact and does not enable a disabled menu action', async (t) => {
+test('native hotkey formatting stays intact and does not enable a disabled menu action', async () => {
   const f = create_command_menu();
   f.labels.set('test-plugin:run', '\u2318\u21e7P');
   f.action.menus['test:menu'].disabled = true;
   const item = f.render();
-  t.is(menu_title_text(item), 'Run \u2318\u21e7P');
-  t.true(item.disabled);
-  t.false(await item.on_click());
-  t.is(f.calls.length, 0);
+  assert.equal(menu_title_text(item), 'Run \u2318\u21e7P');
+  assert.equal(item.disabled, true);
+  assert.equal(await item.on_click(), false);
+  assert.equal(f.calls.length, 0);
 });
 
-test('menu hotkeys use the registered plugin owner in a shared environment', (t) => {
+test('menu hotkeys use the registered plugin owner in a shared environment', () => {
   const f = create_command_menu();
   const owner = f.plugin;
   f.env.main = { env: f.env, manifest: { id: 'another-plugin' }, app: owner.app };
   f.env.smart_env_configs = { first: { main: f.env.main }, second: { main: owner } };
   f.labels.set('test-plugin:run', 'Ctrl+P');
   f.labels.set('another-plugin:run', 'Wrong owner');
-  t.is(menu_title_text(f.render()), 'Run Ctrl+P');
-  t.deepEqual(f.lookups, ['test-plugin:run']);
+  assert.equal(menu_title_text(f.render()), 'Run Ctrl+P');
+  assert.deepEqual(f.lookups, ['test-plugin:run']);
 });
 
-test('styled title uses the native item document and preserves literal title/hotkey text', (t) => {
+test('styled title uses the native item document and preserves literal title/hotkey text', () => {
   const f = create_command_menu();
   const item_document = create_menu_document();
   f.action.menus['test:menu'].title = '<b>Run</b>';
   f.labels.set('test-plugin:run', '<img src=x>');
   const item = f.render({ item_document });
-  t.is(item.title.ownerDocument, item_document);
-  t.is(item.title.childNodes.at(-1).ownerDocument, item_document);
-  t.is(menu_title_text(item), '<b>Run</b> <img src=x>');
-  t.deepEqual(item.title.childNodes[0].childNodes.map(({ nodeType }) => nodeType), [3, 3, 1]);
+  assert.equal(item.title.ownerDocument, item_document);
+  assert.equal(item.title.childNodes.at(-1).ownerDocument, item_document);
+  assert.equal(menu_title_text(item), '<b>Run</b> <img src=x>');
+  assert.deepEqual(item.title.childNodes[0].childNodes.map(({ nodeType }) => nodeType), [3, 3, 1]);
 });
 
-test('styled title preserves an existing fragment and works without item-specific DOM', (t) => {
+test('styled title preserves an existing fragment and works without item-specific DOM', () => {
   const f = create_command_menu();
   const title = f.document_ref.createDocumentFragment();
   const label = f.document_ref.createElement('strong');
@@ -518,19 +516,19 @@ test('styled title preserves an existing fragment and works without item-specifi
   f.action.menus['test:menu'].title = title;
   f.labels.set('test-plugin:run', 'Ctrl+P');
   const item = f.render({ item_document: null });
-  t.is(item.title.ownerDocument, f.document_ref);
-  t.is(item.title.childNodes[0].childNodes[0], label);
-  t.is(menu_title_text(item), 'Run Ctrl+P');
+  assert.equal(item.title.ownerDocument, f.document_ref);
+  assert.equal(item.title.childNodes[0].childNodes[0], label);
+  assert.equal(menu_title_text(item), 'Run Ctrl+P');
 });
 
-test('headless menus retain a readable title when no document is available', (t) => {
+test('headless menus retain a readable title when no document is available', () => {
   const f = create_command_menu();
   f.labels.set('test-plugin:run', 'Ctrl+P');
-  t.is(f.render({ menu_document: null }).title, 'Run (Ctrl+P)');
+  assert.equal(f.render({ menu_document: null }).title, 'Run (Ctrl+P)');
 });
 
 for (const missing of ['registration', 'matching action', 'commands export', 'same environment', 'native formatter']) {
-  test(`menu labels stay plain without ${missing}`, (t) => {
+  test(`menu labels stay plain without ${missing}`, () => {
     const f = create_command_menu();
     f.labels.set('test-plugin:run', 'Ctrl+P');
     if (missing === 'registration') f.plugin._registered_command_actions.clear();
@@ -538,21 +536,21 @@ for (const missing of ['registration', 'matching action', 'commands export', 'sa
     if (missing === 'commands export') delete f.action.commands;
     if (missing === 'same environment') f.plugin.env = {};
     if (missing === 'native formatter') delete f.plugin.app.hotkeyManager.printHotkeyForCommand;
-    t.is(f.render().title, 'Run');
-    t.deepEqual(f.lookups, []);
+    assert.equal(f.render().title, 'Run');
+    assert.deepEqual(f.lookups, []);
   });
 }
 
-test('an unavailable native hotkey formatter cannot break menu execution', async (t) => {
+test('an unavailable native hotkey formatter cannot break menu execution', async () => {
   const f = create_command_menu();
   f.plugin.app.hotkeyManager.printHotkeyForCommand = () => { throw new Error('Unavailable native formatter'); };
   const item = f.render();
-  t.is(item.title, 'Run');
+  assert.equal(item.title, 'Run');
   await item.on_click();
-  t.is(f.calls.length, 1);
+  assert.equal(f.calls.length, 1);
 });
 
-test('menu discovery validates each declared action scope', (t) => {
+test('menu discovery validates each declared action scope', () => {
   const env = {
     config: {
       actions: {
@@ -587,14 +585,14 @@ test('menu discovery validates each declared action scope', (t) => {
     collection: env.smart_sources,
   };
 
-  t.deepEqual(
+  assert.deepEqual(
     resolve_menu_actions(env, 'test:menu', scope)
       .map(({ action_key }) => action_key),
     ['item_action'],
   );
 });
 
-test('menu discovery rejects a foreign natural scope', (t) => {
+test('menu discovery rejects a foreign natural scope', () => {
   const env = {
     config: {
       actions: {
@@ -616,15 +614,15 @@ test('menu discovery rejects a foreign natural scope', (t) => {
   };
   const menu = create_menu();
 
-  t.deepEqual(
+  assert.deepEqual(
     resolve_menu_actions(env, 'test:menu', foreign_scope),
     [],
   );
-  t.is(build_menu(env, 'test:menu', menu, foreign_scope), menu);
-  t.is(menu.items.length, 0);
+  assert.equal(build_menu(env, 'test:menu', menu, foreign_scope), menu);
+  assert.equal(menu.items.length, 0);
 });
 
-test('menu discovery rejects unsupported placement values', (t) => {
+test('menu discovery rejects unsupported placement values', () => {
   const env = {
     config: {
       actions: {
@@ -638,7 +636,7 @@ test('menu discovery rejects unsupported placement values', (t) => {
     },
   };
 
-  t.throws(
+  assert.throws(
     () => resolve_menu_actions(env, 'test:menu', { env }),
     {
       message: 'Invalid menu specification.',
@@ -840,7 +838,7 @@ function set_open_submenu(menu, item) {
   item.submenu.dom.isConnected = true;
 }
 
-test('adjacent submenus switch in both directions without reopening the parent', (t) => {
+test('adjacent submenus switch in both directions without reopening the parent', () => {
   const { menu, target_item, target_menu, history, blocks, clock } = create_hover_fixture();
   set_open_submenu(menu, target_item);
   set_open_submenu(target_menu, history);
@@ -849,25 +847,25 @@ test('adjacent submenus switch in both directions without reopening the parent',
     target_menu.calls.length = 0;
     dispatch_menu_hover(target_menu, next.dom);
     clock.tick(249);
-    t.is(target_menu.currentSubmenu, previous.submenu);
-    t.deepEqual(target_menu.calls, []);
+    assert.equal(target_menu.currentSubmenu, previous.submenu);
+    assert.deepEqual(target_menu.calls, []);
     clock.tick(1);
 
-    t.is(target_menu.currentSubmenu, next.submenu);
-    t.false(previous.submenu.visible);
-    t.true(next.submenu.visible);
-    t.is(target_menu.selected, target_menu.items.indexOf(next));
-    t.deepEqual(target_menu.calls, [
+    assert.equal(target_menu.currentSubmenu, next.submenu);
+    assert.equal(previous.submenu.visible, false);
+    assert.equal(next.submenu.visible, true);
+    assert.equal(target_menu.selected, target_menu.items.indexOf(next));
+    assert.deepEqual(target_menu.calls, [
       'close',
       ['select', target_menu.items.indexOf(next)],
       ['open', next.title],
     ]);
-    t.is(menu.currentSubmenu, target_menu);
-    t.true(target_menu.visible);
+    assert.equal(menu.currentSubmenu, target_menu);
+    assert.equal(target_menu.visible, true);
   }
 });
 
-test('pointerover followed by mouseover switches a submenu only once', (t) => {
+test('pointerover followed by mouseover switches a submenu only once', () => {
   const { target_menu, history, blocks, clock } = create_hover_fixture();
   set_open_submenu(target_menu, history);
   const icon = { closest: () => blocks.dom };
@@ -875,35 +873,35 @@ test('pointerover followed by mouseover switches a submenu only once', (t) => {
   dispatch_menu_hover(target_menu, icon, 'pointerover');
   clock.tick(100);
   dispatch_menu_hover(target_menu, icon, 'mouseover');
-  t.is(clock.pending_count, 1);
+  assert.equal(clock.pending_count, 1);
   clock.tick(149);
-  t.is(target_menu.currentSubmenu, history.submenu);
+  assert.equal(target_menu.currentSubmenu, history.submenu);
   clock.tick(1);
 
-  t.is(target_menu.currentSubmenu, blocks.submenu);
-  t.deepEqual(target_menu.calls, ['close', ['select', 1], ['open', 'Blocks']]);
-  t.true(target_menu.listeners
+  assert.equal(target_menu.currentSubmenu, blocks.submenu);
+  assert.deepEqual(target_menu.calls, ['close', ['select', 1], ['open', 'Blocks']]);
+  assert.equal(target_menu.listeners
     .filter((listener) => listener.type.endsWith('over'))
-    .every((listener) => listener.capture === true));
-  t.is(clock.pending_count, 0);
+    .every((listener) => listener.capture === true), true);
+  assert.equal(clock.pending_count, 0);
 });
 
-test('first-open timing and hovering the already-open item remain native', (t) => {
+test('first-open timing and hovering the already-open item remain native', () => {
   const { target_menu, history, clock } = create_hover_fixture();
 
   dispatch_menu_hover(target_menu, history.dom);
   clock.tick(500);
-  t.deepEqual(target_menu.calls, []);
-  t.is(target_menu.currentSubmenu, null);
+  assert.deepEqual(target_menu.calls, []);
+  assert.equal(target_menu.currentSubmenu, null);
 
   set_open_submenu(target_menu, history);
   dispatch_menu_hover(target_menu, history.dom);
   clock.tick(500);
-  t.deepEqual(target_menu.calls, []);
-  t.is(target_menu.currentSubmenu, history.submenu);
+  assert.deepEqual(target_menu.calls, []);
+  assert.equal(target_menu.currentSubmenu, history.submenu);
 });
 
-test('nested hover events leave ancestor selections and child clicks intact', async (t) => {
+test('nested hover events leave ancestor selections and child clicks intact', async () => {
   const { menu, target_item, target_menu, history, blocks, clock } = create_hover_fixture();
   set_open_submenu(menu, target_item);
   set_open_submenu(target_menu, history);
@@ -921,15 +919,15 @@ test('nested hover events leave ancestor selections and child clicks intact', as
   leaf.onClick(() => { click_count += 1; });
   await leaf.on_click();
 
-  t.deepEqual(menu.calls, []);
-  t.is(menu.currentSubmenu, target_menu);
-  t.is(menu.selected, 0);
-  t.is(target_menu.currentSubmenu, blocks.submenu);
-  t.is(target_menu.selected, 1);
-  t.is(click_count, 1);
+  assert.deepEqual(menu.calls, []);
+  assert.equal(menu.currentSubmenu, target_menu);
+  assert.equal(menu.selected, 0);
+  assert.equal(target_menu.currentSubmenu, blocks.submenu);
+  assert.equal(target_menu.selected, 1);
+  assert.equal(click_count, 1);
 });
 
-test('disabled adjacent submenu items do not override native handling', (t) => {
+test('disabled adjacent submenu items do not override native handling', () => {
   const { target_menu, history, blocks, clock } = create_hover_fixture();
   set_open_submenu(target_menu, history);
   blocks.setDisabled(true);
@@ -938,27 +936,27 @@ test('disabled adjacent submenu items do not override native handling', (t) => {
   dispatch_menu_hover(target_menu, blocks.dom);
   clock.tick(500);
 
-  t.deepEqual(target_menu.calls, []);
-  t.is(target_menu.currentSubmenu, history.submenu);
-  t.false(blocks.submenu.visible);
+  assert.deepEqual(target_menu.calls, []);
+  assert.equal(target_menu.currentSubmenu, history.submenu);
+  assert.equal(blocks.submenu.visible, false);
 });
 
-test('hovering an ordinary sibling closes the old child without opening a menu', (t) => {
+test('hovering an ordinary sibling closes the old child without opening a menu', () => {
   const { target_menu, history, clock } = create_hover_fixture();
   target_menu.addItem((item) => item.setTitle('Refresh'));
   set_open_submenu(target_menu, history);
 
   dispatch_menu_hover(target_menu, target_menu.items[2].dom);
   clock.tick(249);
-  t.is(target_menu.currentSubmenu, history.submenu);
+  assert.equal(target_menu.currentSubmenu, history.submenu);
   clock.tick(1);
 
-  t.deepEqual(target_menu.calls, ['close', ['select', 2]]);
-  t.is(target_menu.currentSubmenu, null);
-  t.false(history.submenu.visible);
+  assert.deepEqual(target_menu.calls, ['close', ['select', 2]]);
+  assert.equal(target_menu.currentSubmenu, null);
+  assert.equal(history.submenu.visible, false);
 });
 
-test('padding, separators, and unrelated rows do not close an open submenu', (t) => {
+test('padding, separators, and unrelated rows do not close an open submenu', () => {
   const { target_menu, history, clock } = create_hover_fixture();
   target_menu.addSeparator();
   set_open_submenu(target_menu, history);
@@ -968,11 +966,11 @@ test('padding, separators, and unrelated rows do not close an open submenu', (t)
   }
   clock.tick(500);
 
-  t.deepEqual(target_menu.calls, []);
-  t.is(target_menu.currentSubmenu, history.submenu);
+  assert.deepEqual(target_menu.calls, []);
+  assert.equal(target_menu.currentSubmenu, history.submenu);
 });
 
-test('composed builds bind new child menus without duplicating existing handlers', (t) => {
+test('composed builds bind new child menus without duplicating existing handlers', () => {
   const { env, scope, menu, target_menu } = create_hover_fixture();
   env.config.actions.more_action = {
     action() {},
@@ -991,16 +989,16 @@ test('composed builds bind new child menus without duplicating existing handlers
   build_menu(env, 'test:more', menu, scope);
   build_menu(env, 'test:more', menu, scope);
 
-  t.is(menu.listeners.length, 4);
-  t.is(target_menu.listeners.length, 4);
-  t.is(menu.items[1].submenu.listeners.length, 4);
-  t.is(menu.items[2].submenu.listeners.length, 4);
-  t.is(target_menu.items[0].submenu.listeners.length, 0);
-  t.is(menu.hide_callbacks.length, 1);
-  t.is(target_menu.hide_callbacks.length, 1);
+  assert.equal(menu.listeners.length, 4);
+  assert.equal(target_menu.listeners.length, 4);
+  assert.equal(menu.items[1].submenu.listeners.length, 4);
+  assert.equal(menu.items[2].submenu.listeners.length, 4);
+  assert.equal(target_menu.items[0].submenu.listeners.length, 0);
+  assert.equal(menu.hide_callbacks.length, 1);
+  assert.equal(target_menu.hide_callbacks.length, 1);
 });
 
-test('closing a branch closes its descendants and allows the branch to reopen', (t) => {
+test('closing a branch closes its descendants and allows the branch to reopen', () => {
   const { menu, target_item, target_menu, history, blocks, clock } = create_hover_fixture();
   menu.addItem((item) => {
     item.setTitle('Other');
@@ -1012,47 +1010,47 @@ test('closing a branch closes its descendants and allows the branch to reopen', 
 
   dispatch_menu_hover(menu, other.dom);
   clock.tick(250);
-  t.false(target_menu.visible);
-  t.false(history.submenu.visible);
-  t.is(target_menu.currentSubmenu, null);
+  assert.equal(target_menu.visible, false);
+  assert.equal(history.submenu.visible, false);
+  assert.equal(target_menu.currentSubmenu, null);
 
   dispatch_menu_hover(menu, target_item.dom);
   clock.tick(250);
-  t.true(target_menu.visible);
-  t.false(other.submenu.visible);
+  assert.equal(target_menu.visible, true);
+  assert.equal(other.submenu.visible, false);
   // The first child still opens natively after re-entering its parent.
   set_open_submenu(target_menu, blocks);
   dispatch_menu_hover(target_menu, history.dom);
   clock.tick(250);
-  t.is(target_menu.currentSubmenu, history.submenu);
-  t.false(blocks.submenu.visible);
+  assert.equal(target_menu.currentSubmenu, history.submenu);
+  assert.equal(blocks.submenu.visible, false);
 });
 
-test('hosts without the required native menu capabilities are left untouched', (t) => {
+test('hosts without the required native menu capabilities are left untouched', () => {
   for (const capability of ['dom', 'closeSubmenu', 'select', 'openSubmenu']) {
     const { env, scope } = create_hover_fixture();
     const menu = create_hover_menu();
     delete menu[capability];
 
-    t.notThrows(() => build_menu(env, 'test:menu', menu, scope));
-    t.is(menu.listeners.length, 0);
-    t.is(menu.items[0].submenu.listeners.length, 4);
+    assert.doesNotThrow(() => build_menu(env, 'test:menu', menu, scope));
+    assert.equal(menu.listeners.length, 0);
+    assert.equal(menu.items[0].submenu.listeners.length, 4);
   }
 });
 
-test('foreign scopes do not attach handlers to an existing menu', (t) => {
+test('foreign scopes do not attach handlers to an existing menu', () => {
   const { env } = create_hover_fixture();
   const menu = create_hover_menu();
   menu.addItem((item) => item.setSubmenu());
 
   build_menu(env, 'test:menu', menu, { env: { config: { actions: {} } } });
 
-  t.is(menu.listeners.length, 0);
-  t.is(menu.items.length, 1);
+  assert.equal(menu.listeners.length, 0);
+  assert.equal(menu.items.length, 1);
 });
 
 
-test('a brief excursion over a sibling is cancelled by returning to the open row', (t) => {
+test('a brief excursion over a sibling is cancelled by returning to the open row', () => {
   const { target_menu, history, blocks, clock, owner_document } = create_hover_fixture();
   set_open_submenu(target_menu, history);
 
@@ -1061,14 +1059,14 @@ test('a brief excursion over a sibling is cancelled by returning to the open row
   dispatch_menu_hover(target_menu, history.dom);
   clock.tick(500);
 
-  t.is(target_menu.currentSubmenu, history.submenu);
-  t.deepEqual(target_menu.calls, []);
-  t.is(clock.pending_count, 0);
-  t.is(owner_document.listeners.length, 0);
-  t.is(clock.listeners.length, 0);
+  assert.equal(target_menu.currentSubmenu, history.submenu);
+  assert.deepEqual(target_menu.calls, []);
+  assert.equal(clock.pending_count, 0);
+  assert.equal(owner_document.listeners.length, 0);
+  assert.equal(clock.listeners.length, 0);
 });
 
-test('leaving the parent for a separately mounted submenu cancels a pending switch', (t) => {
+test('leaving the parent for a separately mounted submenu cancels a pending switch', () => {
   for (const type of ['pointerleave', 'mouseleave']) {
     const { target_menu, history, blocks, clock } = create_hover_fixture();
     set_open_submenu(target_menu, history);
@@ -1079,13 +1077,13 @@ test('leaving the parent for a separately mounted submenu cancels a pending swit
     dispatch_menu_hover(history.submenu, history.submenu.items[0].dom);
     clock.tick(500);
 
-    t.is(target_menu.currentSubmenu, history.submenu);
-    t.deepEqual(target_menu.calls, []);
-    t.is(clock.pending_count, 0);
+    assert.equal(target_menu.currentSubmenu, history.submenu);
+    assert.deepEqual(target_menu.calls, []);
+    assert.equal(clock.pending_count, 0);
   }
 });
 
-test('re-entering a nested child cancels an ancestor switch without changing selection', (t) => {
+test('re-entering a nested child cancels an ancestor switch without changing selection', () => {
   const { target_menu, history, blocks, clock } = create_hover_fixture();
   set_open_submenu(target_menu, history);
 
@@ -1094,13 +1092,13 @@ test('re-entering a nested child cancels an ancestor switch without changing sel
   dispatch_menu_hover(target_menu, history.submenu.items[0].dom);
   clock.tick(500);
 
-  t.is(target_menu.currentSubmenu, history.submenu);
-  t.is(target_menu.selected, 0);
-  t.deepEqual(target_menu.calls, []);
-  t.is(clock.pending_count, 0);
+  assert.equal(target_menu.currentSubmenu, history.submenu);
+  assert.equal(target_menu.selected, 0);
+  assert.deepEqual(target_menu.calls, []);
+  assert.equal(clock.pending_count, 0);
 });
 
-test('moving across siblings gives only the latest row a fresh grace period', (t) => {
+test('moving across siblings gives only the latest row a fresh grace period', () => {
   const { target_menu, history, blocks, clock, owner_document } = create_hover_fixture();
   target_menu.addItem((item) => item.setTitle('Other').setSubmenu());
   const other = target_menu.items[2];
@@ -1109,20 +1107,20 @@ test('moving across siblings gives only the latest row a fresh grace period', (t
   dispatch_menu_hover(target_menu, blocks.dom);
   clock.tick(100);
   dispatch_menu_hover(target_menu, other.dom);
-  t.is(clock.pending_count, 1);
-  t.is(owner_document.listeners.length, 4);
+  assert.equal(clock.pending_count, 1);
+  assert.equal(owner_document.listeners.length, 4);
   clock.tick(249);
-  t.is(target_menu.currentSubmenu, history.submenu);
+  assert.equal(target_menu.currentSubmenu, history.submenu);
   clock.tick(1);
 
-  t.is(target_menu.currentSubmenu, other.submenu);
-  t.deepEqual(target_menu.calls, ['close', ['select', 2], ['open', 'Other']]);
-  t.false(blocks.submenu.visible);
-  t.is(owner_document.listeners.length, 0);
-  t.is(clock.listeners.length, 0);
+  assert.equal(target_menu.currentSubmenu, other.submenu);
+  assert.deepEqual(target_menu.calls, ['close', ['select', 2], ['open', 'Other']]);
+  assert.equal(blocks.submenu.visible, false);
+  assert.equal(owner_document.listeners.length, 0);
+  assert.equal(clock.listeners.length, 0);
 });
 
-test('padding, separators, disabled rows, and unrelated rows cancel pending switches', (t) => {
+test('padding, separators, disabled rows, and unrelated rows cancel pending switches', () => {
   for (const kind of ['padding', 'separator', 'disabled', 'unrelated']) {
     const { target_menu, history, blocks, clock } = create_hover_fixture();
     target_menu.addItem((item) => item.setTitle('Disabled').setDisabled(true));
@@ -1140,13 +1138,13 @@ test('padding, separators, disabled rows, and unrelated rows cancel pending swit
     dispatch_menu_hover(target_menu, targets[kind]);
     clock.tick(500);
 
-    t.is(target_menu.currentSubmenu, history.submenu);
-    t.deepEqual(target_menu.calls, []);
-    t.is(clock.pending_count, 0);
+    assert.equal(target_menu.currentSubmenu, history.submenu);
+    assert.deepEqual(target_menu.calls, []);
+    assert.equal(clock.pending_count, 0);
   }
 });
 
-test('explicit input cancels pending hover without consuming native events', (t) => {
+test('explicit input cancels pending hover without consuming native events', () => {
   for (const type of ['keydown', 'pointerdown', 'mousedown', 'click']) {
     const { target_menu, history, blocks, clock, owner_document } = create_hover_fixture();
     set_open_submenu(target_menu, history);
@@ -1155,18 +1153,18 @@ test('explicit input cancels pending hover without consuming native events', (t)
     const event = owner_document.dispatch(type, blocks.dom, { key: 'Escape' });
     clock.tick(500);
 
-    t.is(target_menu.currentSubmenu, history.submenu);
-    t.deepEqual(target_menu.calls, []);
-    t.false(hover_event.defaultPrevented);
-    t.false(hover_event.propagation_stopped);
-    t.false(event.defaultPrevented);
-    t.false(event.propagation_stopped);
-    t.is(clock.pending_count, 0);
-    t.is(owner_document.listeners.length, 0);
+    assert.equal(target_menu.currentSubmenu, history.submenu);
+    assert.deepEqual(target_menu.calls, []);
+    assert.equal(hover_event.defaultPrevented, false);
+    assert.equal(hover_event.propagation_stopped, false);
+    assert.equal(event.defaultPrevented, false);
+    assert.equal(event.propagation_stopped, false);
+    assert.equal(clock.pending_count, 0);
+    assert.equal(owner_document.listeners.length, 0);
   }
 });
 
-test('a click still runs its action immediately during the grace period', async (t) => {
+test('a click still runs its action immediately during the grace period', async () => {
   const { target_menu, history, blocks, clock, owner_document } = create_hover_fixture();
   let click_count = 0;
   target_menu.addItem((item) => {
@@ -1178,13 +1176,13 @@ test('a click still runs its action immediately during the grace period', async 
 
   owner_document.dispatch('click', refresh.dom);
   await refresh.on_click();
-  t.is(click_count, 1);
-  t.is(clock.pending_count, 0);
+  assert.equal(click_count, 1);
+  assert.equal(clock.pending_count, 0);
   clock.tick(500);
-  t.deepEqual(target_menu.calls, []);
+  assert.deepEqual(target_menu.calls, []);
 });
 
-test('dismissal clears hover state before the same branch is reopened', (t) => {
+test('dismissal clears hover state before the same branch is reopened', () => {
   const { target_menu, history, blocks, clock, owner_document } = create_hover_fixture();
   let hidden_count = 0;
   target_menu.onHide(() => { hidden_count += 1; });
@@ -1193,38 +1191,38 @@ test('dismissal clears hover state before the same branch is reopened', (t) => {
   clock.tick(100);
 
   target_menu.hide();
-  t.is(hidden_count, 1);
-  t.is(clock.pending_count, 0);
-  t.is(owner_document.listeners.length, 0);
-  t.is(clock.listeners.length, 0);
+  assert.equal(hidden_count, 1);
+  assert.equal(clock.pending_count, 0);
+  assert.equal(owner_document.listeners.length, 0);
+  assert.equal(clock.listeners.length, 0);
   set_open_submenu(target_menu, history);
   target_menu.calls.length = 0;
   clock.tick(500);
-  t.is(target_menu.currentSubmenu, history.submenu);
-  t.deepEqual(target_menu.calls, []);
+  assert.equal(target_menu.currentSubmenu, history.submenu);
+  assert.deepEqual(target_menu.calls, []);
 
   dispatch_menu_hover(target_menu, blocks.dom);
   clock.tick(250);
-  t.is(target_menu.currentSubmenu, blocks.submenu);
+  assert.equal(target_menu.currentSubmenu, blocks.submenu);
 });
 
-test('closing an ancestor cancels pending work in its descendants', (t) => {
+test('closing an ancestor cancels pending work in its descendants', () => {
   const { menu, target_item, target_menu, history, blocks, clock, owner_document } = create_hover_fixture();
   set_open_submenu(menu, target_item);
   set_open_submenu(target_menu, history);
   dispatch_menu_hover(target_menu, blocks.dom);
 
   menu.hide();
-  t.is(clock.pending_count, 0);
-  t.is(owner_document.listeners.length, 0);
+  assert.equal(clock.pending_count, 0);
+  assert.equal(owner_document.listeners.length, 0);
   target_menu.calls.length = 0;
   clock.tick(500);
-  t.false(target_menu.visible);
-  t.false(blocks.submenu.visible);
-  t.deepEqual(target_menu.calls, []);
+  assert.equal(target_menu.visible, false);
+  assert.equal(blocks.submenu.visible, false);
+  assert.deepEqual(target_menu.calls, []);
 });
 
-test('native navigation wins over a stale pending hover', (t) => {
+test('native navigation wins over a stale pending hover', () => {
   const { target_menu, history, blocks, clock } = create_hover_fixture();
   target_menu.addItem((item) => item.setTitle('Native').setSubmenu());
   const native_item = target_menu.items[2];
@@ -1236,12 +1234,12 @@ test('native navigation wins over a stale pending hover', (t) => {
   target_menu.calls.length = 0;
   clock.tick(250);
 
-  t.is(target_menu.currentSubmenu, native_item.submenu);
-  t.deepEqual(target_menu.calls, []);
-  t.is(clock.pending_count, 0);
+  assert.equal(target_menu.currentSubmenu, native_item.submenu);
+  assert.deepEqual(target_menu.calls, []);
+  assert.equal(clock.pending_count, 0);
 });
 
-test('detached menus cannot be changed by a delayed hover', (t) => {
+test('detached menus cannot be changed by a delayed hover', () => {
   for (const detach_child of [false, true]) {
     const { target_menu, history, blocks, clock, owner_document } = create_hover_fixture();
     set_open_submenu(target_menu, history);
@@ -1249,13 +1247,13 @@ test('detached menus cannot be changed by a delayed hover', (t) => {
     (detach_child ? history.submenu : target_menu).dom.isConnected = false;
     clock.tick(250);
 
-    t.deepEqual(target_menu.calls, []);
-    t.is(clock.pending_count, 0);
-    t.is(owner_document.listeners.length, 0);
+    assert.deepEqual(target_menu.calls, []);
+    assert.equal(clock.pending_count, 0);
+    assert.equal(owner_document.listeners.length, 0);
   }
 });
 
-test('pending rows are revalidated after becoming disabled or being removed', (t) => {
+test('pending rows are revalidated after becoming disabled or being removed', () => {
   for (const remove of [false, true]) {
     const { target_menu, history, blocks, clock } = create_hover_fixture();
     set_open_submenu(target_menu, history);
@@ -1264,38 +1262,38 @@ test('pending rows are revalidated after becoming disabled or being removed', (t
     else blocks.setDisabled(true);
     clock.tick(250);
 
-    t.is(target_menu.currentSubmenu, history.submenu);
-    t.deepEqual(target_menu.calls, []);
-    t.is(clock.pending_count, 0);
+    assert.equal(target_menu.currentSubmenu, history.submenu);
+    assert.deepEqual(target_menu.calls, []);
+    assert.equal(clock.pending_count, 0);
   }
 });
 
-test('a reordered pending row is selected using its current index', (t) => {
+test('a reordered pending row is selected using its current index', () => {
   const { target_menu, history, blocks, clock } = create_hover_fixture();
   set_open_submenu(target_menu, history);
   dispatch_menu_hover(target_menu, blocks.dom);
   target_menu.items.reverse();
   clock.tick(250);
 
-  t.is(target_menu.currentSubmenu, blocks.submenu);
-  t.deepEqual(target_menu.calls, ['close', ['select', 0], ['open', 'Blocks']]);
+  assert.equal(target_menu.currentSubmenu, blocks.submenu);
+  assert.deepEqual(target_menu.calls, ['close', ['select', 0], ['open', 'Blocks']]);
 });
 
-test('window blur clears pending work and temporary listeners', (t) => {
+test('window blur clears pending work and temporary listeners', () => {
   const { target_menu, history, blocks, clock, owner_document } = create_hover_fixture();
   set_open_submenu(target_menu, history);
   dispatch_menu_hover(target_menu, blocks.dom);
   clock.dispatch('blur');
   clock.tick(500);
 
-  t.is(target_menu.currentSubmenu, history.submenu);
-  t.deepEqual(target_menu.calls, []);
-  t.is(clock.pending_count, 0);
-  t.is(owner_document.listeners.length, 0);
-  t.is(clock.listeners.length, 0);
+  assert.equal(target_menu.currentSubmenu, history.submenu);
+  assert.deepEqual(target_menu.calls, []);
+  assert.equal(clock.pending_count, 0);
+  assert.equal(owner_document.listeners.length, 0);
+  assert.equal(clock.listeners.length, 0);
 });
 
-test('hover clocks and explicit input are isolated to the owning window', (t) => {
+test('hover clocks and explicit input are isolated to the owning window', () => {
   const first = create_hover_fixture();
   const second = create_hover_fixture();
   for (const fixture of [first, second]) {
@@ -1306,31 +1304,31 @@ test('hover clocks and explicit input are isolated to the owning window', (t) =>
   first.owner_document.dispatch('keydown', first.target_menu.dom);
   first.clock.tick(500);
   second.clock.tick(249);
-  t.is(first.target_menu.currentSubmenu, first.history.submenu);
-  t.is(second.target_menu.currentSubmenu, second.history.submenu);
+  assert.equal(first.target_menu.currentSubmenu, first.history.submenu);
+  assert.equal(second.target_menu.currentSubmenu, second.history.submenu);
   second.clock.tick(1);
-  t.is(second.target_menu.currentSubmenu, second.blocks.submenu);
-  t.is(first.clock.pending_count, 0);
-  t.is(second.clock.pending_count, 0);
+  assert.equal(second.target_menu.currentSubmenu, second.blocks.submenu);
+  assert.equal(first.clock.pending_count, 0);
+  assert.equal(second.clock.pending_count, 0);
 });
 
-test('menus shown in a different document use that document for timers and input', (t) => {
+test('menus shown in a different document use that document for timers and input', () => {
   const { target_menu, history, blocks, clock, owner_document } = create_hover_fixture();
   const shown_document = create_hover_document();
   target_menu.dom.ownerDocument = shown_document;
   set_open_submenu(target_menu, history);
   dispatch_menu_hover(target_menu, blocks.dom);
 
-  t.is(clock.pending_count, 0);
-  t.is(owner_document.listeners.length, 0);
-  t.is(shown_document.defaultView.pending_count, 1);
+  assert.equal(clock.pending_count, 0);
+  assert.equal(owner_document.listeners.length, 0);
+  assert.equal(shown_document.defaultView.pending_count, 1);
   shown_document.dispatch('keydown', target_menu.dom);
   shown_document.defaultView.tick(500);
-  t.is(target_menu.currentSubmenu, history.submenu);
-  t.is(shown_document.listeners.length, 0);
+  assert.equal(target_menu.currentSubmenu, history.submenu);
+  assert.equal(shown_document.listeners.length, 0);
 });
 
-test('a document change invalidates an old timer and allows a fresh hover', (t) => {
+test('a document change invalidates an old timer and allows a fresh hover', () => {
   const { target_menu, history, blocks, clock, owner_document } = create_hover_fixture();
   const shown_document = create_hover_document();
   set_open_submenu(target_menu, history);
@@ -1339,9 +1337,9 @@ test('a document change invalidates an old timer and allows a fresh hover', (t) 
   target_menu.dom.ownerDocument = shown_document;
   clock.tick(150);
 
-  t.is(target_menu.currentSubmenu, history.submenu);
-  t.is(owner_document.listeners.length, 0);
+  assert.equal(target_menu.currentSubmenu, history.submenu);
+  assert.equal(owner_document.listeners.length, 0);
   dispatch_menu_hover(target_menu, blocks.dom);
   shown_document.defaultView.tick(250);
-  t.is(target_menu.currentSubmenu, blocks.submenu);
+  assert.equal(target_menu.currentSubmenu, blocks.submenu);
 });

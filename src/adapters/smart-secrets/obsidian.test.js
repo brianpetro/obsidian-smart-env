@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { SmartSecrets } from '../../smart_secrets.js';
 import { ObsidianSecretsAdapter } from './obsidian.js';
 
@@ -10,7 +11,7 @@ const console_method_names = [
   'warn',
 ];
 
-test.serial('exact-ID secret operations do not write to the console', (t) => {
+test('exact-ID secret operations do not write to the console', () => {
   const secret_id = 'OpenAI Work #1';
   const secret_value = 'secret-sentinel-value';
   const storage_calls = [];
@@ -44,25 +45,25 @@ test.serial('exact-ID secret operations do not write to the console', (t) => {
   });
 
   try {
-    t.is(adapter.get_by_id(secret_id), secret_value);
-    t.true(adapter.set_by_id(secret_id, secret_value));
-    t.true(adapter.delete_by_id(secret_id));
+    assert.equal(adapter.get_by_id(secret_id), secret_value);
+    assert.equal(adapter.set_by_id(secret_id, secret_value), true);
+    assert.equal(adapter.delete_by_id(secret_id), true);
   } finally {
     console_method_names.forEach((method_name) => {
       console[method_name] = original_console_methods[method_name];
     });
   }
 
-  t.deepEqual(
+  assert.deepEqual(
     storage_calls.map((call) => call.type),
     ['get', 'set', 'delete'],
   );
-  t.true(storage_calls.every((call) => call.secret_id === secret_id));
-  t.is(storage_calls[1].value, secret_value);
-  t.deepEqual(console_calls, []);
+  assert.equal(storage_calls.every((call) => call.secret_id === secret_id), true);
+  assert.equal(storage_calls[1].value, secret_value);
+  assert.deepEqual(console_calls, []);
 });
 
-test('exact credential remains accessible after a cold start', async (t) => {
+test('exact credential remains accessible after a cold start', async () => {
   const secret_id = 'openai-work';
   const secret_value = 'secret-sentinel-value';
   const stored_secrets = new Map();
@@ -93,10 +94,10 @@ test('exact credential remains accessible after a cold start', async (t) => {
   };
   await SmartSecrets.create(read_env, { adapter: ObsidianSecretsAdapter });
 
-  t.is(read_env.smart_secrets.get_by_id(secret_id), secret_value);
+  assert.equal(read_env.smart_secrets.get_by_id(secret_id), secret_value);
 });
 
-test('exact credential IDs bypass all transformation', (t) => {
+test('exact credential IDs bypass all transformation', () => {
   const requested_ids = [];
   const credential_id = 'OpenAI Work #1';
   const adapter = new ObsidianSecretsAdapter({
@@ -112,14 +113,14 @@ test('exact credential IDs bypass all transformation', (t) => {
     },
   });
 
-  t.is(adapter.get_by_id(credential_id), 'secret-value');
-  t.deepEqual(requested_ids, [credential_id]);
+  assert.equal(adapter.get_by_id(credential_id), 'secret-value');
+  assert.deepEqual(requested_ids, [credential_id]);
 });
 
-test('exact-ID operations fail closed without native storage', (t) => {
+test('exact-ID operations fail closed without native storage', () => {
   const adapter = new ObsidianSecretsAdapter({ env: {} });
 
-  t.is(adapter.get_by_id('openai-work'), null);
-  t.false(adapter.set_by_id('openai-work', 'secret-value'));
-  t.false(adapter.delete_by_id('openai-work'));
+  assert.equal(adapter.get_by_id('openai-work'), null);
+  assert.equal(adapter.set_by_id('openai-work', 'secret-value'), false);
+  assert.equal(adapter.delete_by_id('openai-work'), false);
 });

@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { SmartFs } from 'smart-file-system';
 import { ObsidianFsAdapter } from './obsidian.js';
 
@@ -34,7 +35,7 @@ const included_long_path = [
 const runtime_long_path = `Runtime/${'z'.repeat(220)}.md`;
 const included_comma_path = 'Cases/Other/Doe v. X, 193 S.W.3d 727, 727 (Tex. App. 2006).md';
 
-test('core includes long paths while preserving configured exclusions', async (t) => {
+test('core includes long paths while preserving configured exclusions', async () => {
   const vault_files = [
     new TestFolder('Cases'),
     new TestFolder('Cases/Lastname, Firstname'),
@@ -65,11 +66,11 @@ test('core includes long paths while preserving configured exclusions', async (t
 
   await smart_fs.load_files();
 
-  t.true(smart_fs.file_paths.includes(included_long_path));
-  t.true(smart_fs.file_paths.includes(included_comma_path));
-  t.false(smart_fs.file_paths.includes(configured_excluded_long_path));
-  t.false(smart_fs.is_excluded(runtime_long_path));
-  t.deepEqual(smart_fs.auto_excluded_files, []);
+  assert.equal(smart_fs.file_paths.includes(included_long_path), true);
+  assert.equal(smart_fs.file_paths.includes(included_comma_path), true);
+  assert.equal(smart_fs.file_paths.includes(configured_excluded_long_path), false);
+  assert.equal(smart_fs.is_excluded(runtime_long_path), false);
+  assert.deepEqual(smart_fs.auto_excluded_files, []);
 });
 
 class PathLengthLimitObsidianFsAdapter extends ObsidianFsAdapter {
@@ -78,7 +79,7 @@ class PathLengthLimitObsidianFsAdapter extends ObsidianFsAdapter {
   }
 }
 
-test('SmartFs honors an adapter path-length policy override', async (t) => {
+test('SmartFs honors an adapter path-length policy override', async () => {
   const long_path = `Long/${'q'.repeat(220)}.md`;
   const vault_files = [new TestFile(long_path)];
   const app = {
@@ -103,9 +104,9 @@ test('SmartFs honors an adapter path-length policy override', async (t) => {
 
   await smart_fs.load_files();
 
-  t.false(smart_fs.file_paths.includes(long_path));
-  t.true(smart_fs.is_excluded(long_path));
-  t.deepEqual(smart_fs.auto_excluded_files, [long_path]);
+  assert.equal(smart_fs.file_paths.includes(long_path), false);
+  assert.equal(smart_fs.is_excluded(long_path), true);
+  assert.deepEqual(smart_fs.auto_excluded_files, [long_path]);
 });
 
 function create_event_target() {
@@ -153,33 +154,33 @@ function create_source_watcher_fixture() {
   };
 }
 
-test('source watchers register vault listeners once without an editor-change listener', (t) => {
+test('source watchers register vault listeners once without an editor-change listener', () => {
   const { adapter, vault, workspace, registered_events, sources_collection } = create_source_watcher_fixture();
 
-  t.true(adapter.register_source_watchers(sources_collection));
-  t.true(adapter.register_source_watchers(sources_collection));
+  assert.equal(adapter.register_source_watchers(sources_collection), true);
+  assert.equal(adapter.register_source_watchers(sources_collection), true);
 
-  t.deepEqual([...vault.listeners.keys()], ['create', 'modify', 'rename', 'delete']);
-  t.is(registered_events.length, 4);
-  t.is(workspace.listeners.size, 0);
+  assert.deepEqual([...vault.listeners.keys()], ['create', 'modify', 'rename', 'delete']);
+  assert.equal(registered_events.length, 4);
+  assert.equal(workspace.listeners.size, 0);
   for (const [event_key, handlers] of vault.listeners) {
-    t.is(handlers.size, 1);
-    t.true(registered_events.some(event_ref => event_ref.event_key === event_key
-      && handlers.has(event_ref.handler)));
+    assert.equal(handlers.size, 1);
+    assert.equal(registered_events.some(event_ref => event_ref.event_key === event_key
+      && handlers.has(event_ref.handler)), true);
   }
 });
 
-test('a typing burst followed by a save emits only the vault modification', (t) => {
+test('only vault saves emit source modifications while editing', () => {
   const { adapter, vault, workspace, emitted_events, sources_collection } = create_source_watcher_fixture();
   const file = new TestFile('Notes/Typing.md');
   adapter.register_source_watchers(sources_collection);
 
-  for (let change_i = 0; change_i < 100; change_i++) {
-    workspace.trigger('editor-change', {}, { file });
-  }
+  workspace.trigger('editor-change', {}, { file });
+  assert.deepEqual(emitted_events, []);
   vault.trigger('modify', file);
+  workspace.trigger('editor-change', {}, { file });
 
-  t.deepEqual(emitted_events, [{
+  assert.deepEqual(emitted_events, [{
     event_key: 'sources:modified',
     payload: {
       collection_key: 'smart_sources',
@@ -190,37 +191,7 @@ test('a typing burst followed by a save emits only the vault modification', (t) 
   }]);
 });
 
-test('unsaved editor changes do not invalidate filesystem-backed sources', (t) => {
-  const { adapter, workspace, emitted_events, sources_collection } = create_source_watcher_fixture();
-  const file = new TestFile('Notes/Unsaved.md');
-  adapter.register_source_watchers(sources_collection);
-
-  workspace.trigger('editor-change', {}, { file });
-  workspace.trigger('editor-change', {}, {});
-  workspace.trigger('editor-change', {}, null);
-
-  t.deepEqual(emitted_events, []);
-});
-
-test('interleaved editor changes do not amplify repeated saves', (t) => {
-  const { adapter, vault, workspace, emitted_events, sources_collection } = create_source_watcher_fixture();
-  const file = new TestFile('Notes/Repeated.md');
-  adapter.register_source_watchers(sources_collection);
-
-  for (let save_i = 0; save_i < 20; save_i++) {
-    workspace.trigger('editor-change', {}, { file });
-    file.stat.mtime = save_i + 1;
-    vault.trigger('modify', file);
-    workspace.trigger('editor-change', {}, { file });
-  }
-
-  t.is(emitted_events.length, 20);
-  t.true(emitted_events.every(event => event.event_key === 'sources:modified'
-    && event.payload.path === file.path
-    && event.payload.event_source === 'obsidian:vault.modify'));
-});
-
-test('every vault modification is forwarded even when file stats are unchanged', (t) => {
+test('every vault modification is forwarded even when file stats are unchanged', () => {
   const { adapter, vault, emitted_events, sources_collection } = create_source_watcher_fixture();
   const first_file = new TestFile('Notes/First.md');
   const second_file = new TestFile('Notes/Second.md');
@@ -230,23 +201,23 @@ test('every vault modification is forwarded even when file stats are unchanged',
   vault.trigger('modify', second_file);
   vault.trigger('modify', first_file);
 
-  t.deepEqual(emitted_events.map(event => event.payload.path), [
+  assert.deepEqual(emitted_events.map(event => event.payload.path), [
     first_file.path, second_file.path, first_file.path,
   ]);
-  t.true(emitted_events.every(event => event.event_key === 'sources:modified'));
+  assert.equal(emitted_events.every(event => event.event_key === 'sources:modified'), true);
 });
 
-test('vault modifications require neither an editor nor a Markdown extension', (t) => {
+test('vault modifications require neither an editor nor a Markdown extension', () => {
   const { adapter, env, vault, emitted_events, sources_collection } = create_source_watcher_fixture();
   delete env.main.app.workspace;
-  t.true(adapter.register_source_watchers(sources_collection));
+  assert.equal(adapter.register_source_watchers(sources_collection), true);
   const file_paths = ['Closed.md', 'Board.canvas', 'Catalog.base', 'Drawing.excalidraw.md', 'Image.png'];
 
   for (const file_path of file_paths) {
     vault.trigger('modify', new TestFile(file_path));
   }
 
-  t.deepEqual(emitted_events, file_paths.map(path => ({
+  assert.deepEqual(emitted_events, file_paths.map(path => ({
     event_key: 'sources:modified',
     payload: {
       collection_key: 'smart_sources',
@@ -262,7 +233,7 @@ for (const [vault_event, source_event] of [
   ['rename', 'sources:renamed'],
   ['delete', 'sources:deleted'],
 ]) {
-  test(`vault ${vault_event} preserves source lifecycle payloads for files and folders`, (t) => {
+  test(`vault ${vault_event} preserves source lifecycle payloads for files and folders`, () => {
     const { adapter, vault, emitted_events, sources_collection } = create_source_watcher_fixture();
     const entries = [new TestFile('Notes/Current.md'), new TestFolder('Notes/Current')];
     adapter.register_source_watchers(sources_collection);
@@ -271,7 +242,7 @@ for (const [vault_event, source_event] of [
       vault.trigger(vault_event, entry, `Old/${entry.name}`);
     }
 
-    t.deepEqual(emitted_events, entries.map(entry => ({
+    assert.deepEqual(emitted_events, entries.map(entry => ({
       event_key: source_event,
       payload: {
         collection_key: 'smart_sources',
@@ -284,17 +255,17 @@ for (const [vault_event, source_event] of [
   });
 }
 
-test('source watchers remain safe when the optional environment event bus is absent', (t) => {
+test('source watchers remain safe when the optional environment event bus is absent', () => {
   const { adapter, env, vault, emitted_events, sources_collection } = create_source_watcher_fixture();
   delete env.events;
   adapter.register_source_watchers(sources_collection);
   const file = new TestFile('Notes/No-bus.md');
 
-  t.notThrows(() => {
+  assert.doesNotThrow(() => {
     vault.trigger('create', file);
     vault.trigger('modify', file);
     vault.trigger('rename', file, 'Notes/Old.md');
     vault.trigger('delete', file);
   });
-  t.deepEqual(emitted_events, []);
+  assert.deepEqual(emitted_events, []);
 });

@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { BasesSourceContentAdapter } from './bases.js';
 
 const create_adapter = (params = {}) => {
@@ -20,13 +21,13 @@ const create_adapter = (params = {}) => {
   };
 };
 
-test('stable Base adapter disables raw source embeddings', t => {
+test('stable Base adapter disables raw source embeddings', () => {
   const { adapter } = create_adapter();
 
-  t.false(adapter.should_embed);
+  assert.equal(adapter.should_embed, false);
 });
 
-test('stable Base init clears existing raw source embeddings', async t => {
+test('stable Base init clears existing raw source embeddings', async () => {
   const source = {
     file_type: 'base',
     vec: [1, 2, 3],
@@ -39,11 +40,11 @@ test('stable Base init clears existing raw source embeddings', async t => {
 
   await BasesSourceContentAdapter.init_items(collection);
 
-  t.is(source.vec, null);
-  t.false(source._queue_embed);
+  assert.equal(source.vec, null);
+  assert.equal(source._queue_embed, false);
 });
 
-test('base import removes derived links and raw source embeddings without rendering views', async t => {
+test('base import removes derived links and raw source embeddings without rendering views', async () => {
   const { adapter, item } = create_adapter({
     vec: [1, 2, 3],
     queue_embed: true,
@@ -51,12 +52,12 @@ test('base import removes derived links and raw source embeddings without render
 
   await adapter.import();
 
-  t.deepEqual(item.data.outlinks, []);
-  t.false('blocks' in item.data);
-  t.deepEqual(item.data.metadata, {});
-  t.is(item.data.last_import.mtime, 10);
-  t.is(item.data.last_import.size, 20);
-  t.is(item.vec, null);
-  t.false(item._queue_embed);
-  t.true(item.save_queued);
+  assert.deepEqual(item.data.outlinks, []);
+  assert.equal('blocks' in item.data, false);
+  assert.deepEqual(item.data.metadata, {});
+  assert.equal(item.data.last_import.mtime, 10);
+  assert.equal(item.data.last_import.size, 20);
+  assert.equal(item.vec, null);
+  assert.equal(item._queue_embed, false);
+  assert.equal(item.save_queued, true);
 });

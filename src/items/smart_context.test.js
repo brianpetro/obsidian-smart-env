@@ -1,49 +1,16 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { SmartContext } from './smart_context.js';
+import { create_context } from '../../test/_smart_context.mjs';
 
-export function create_context(context_items = {}) {
-  return {
-    data: { context_items: { ...context_items } },
-    emit_event: () => {},
-    queue_save: () => {},
-    env: { smart_contexts: { get_named_context: () => null } },
-    named_contexts: Object.entries(context_items)
-      .filter(([name, item_data]) => item_data?.named_context)
-      .map(([name, item_data]) => (create_context(item_data.context_items || {})))
-      .filter(Boolean),
-    context_items: Object.entries(context_items)
-      .reduce((acc, [name, item_data]) => {
-        if (!item_data.context_items) {
-          acc.items[name] = item_data;
-        }
-        if(item_data?.context_items) {
-          const nested_items = Object.entries(item_data.context_items).map(([nested_name, nested_item_data]) => ({key: nested_name, data: nested_item_data}));
-          nested_items.forEach((nested_item) => {
-            acc.items[nested_item.key] = nested_item;
-          });
-        }
-        return acc;
-      }, { items: {} }),
-    remove_by_paths(paths, params = {}) {
-      return SmartContext.prototype.remove_by_paths.call(this, paths, params);
-    },
-    remove_items(keys, params = {}) {
-      const items = Array.isArray(keys) ? keys : [keys];
-      items.forEach((key) => {
-        delete this.data.context_items[key];
-      });
-    },
-  };
-}
-
-test('add_item allows block when parent source is not included', (t) => {
+test('add_item allows block when parent source is not included', () => {
   const ctx = create_context({});
 
   SmartContext.prototype.add_item.call(ctx, 'notes/a.md#Heading');
 
-  t.true('notes/a.md#Heading' in ctx.data.context_items);
-  t.false('notes/a.md' in ctx.data.context_items);
-  t.like(ctx.data.context_items['notes/a.md#Heading'], {
+  assert.equal('notes/a.md#Heading' in ctx.data.context_items, true);
+  assert.equal('notes/a.md' in ctx.data.context_items, false);
+  assert.partialDeepStrictEqual(ctx.data.context_items['notes/a.md#Heading'], {
     key: 'notes/a.md#Heading',
     kind: 'block',
     source_path: 'notes/a.md',
@@ -51,7 +18,7 @@ test('add_item allows block when parent source is not included', (t) => {
   });
 });
 
-test('add_item preserves explicit folder kind and treats extensionless paths as sources', (t) => {
+test('add_item preserves explicit folder kind and treats extensionless paths as sources', () => {
   const ctx = create_context({});
 
   SmartContext.prototype.add_item.call(ctx, 'README');
@@ -60,19 +27,19 @@ test('add_item preserves explicit folder kind and treats extensionless paths as 
     folder: true,
   });
 
-  t.like(ctx.data.context_items.README, {
+  assert.partialDeepStrictEqual(ctx.data.context_items.README, {
     key: 'README',
     kind: 'source',
     source_path: 'README',
   });
-  t.like(ctx.data.context_items['archive.md'], {
+  assert.partialDeepStrictEqual(ctx.data.context_items['archive.md'], {
     key: 'archive.md',
     kind: 'folder',
     source_path: 'archive.md',
   });
 });
 
-test('add_item removes redundant block descendants when parent source is added', (t) => {
+test('add_item removes redundant block descendants when parent source is added', () => {
   const ctx = create_context({
     'notes/a.md#Heading': {},
     'notes/a.md#Heading#{1}': {},
@@ -82,14 +49,14 @@ test('add_item removes redundant block descendants when parent source is added',
 
   SmartContext.prototype.add_item.call(ctx, 'notes/a.md');
 
-  t.true('notes/a.md' in ctx.data.context_items);
-  t.false('notes/a.md#Heading' in ctx.data.context_items);
-  t.false('notes/a.md#Heading#{1}' in ctx.data.context_items);
-  t.true('notes/a.md2#Heading' in ctx.data.context_items);
-  t.true('notes/b.md#Heading' in ctx.data.context_items);
+  assert.equal('notes/a.md' in ctx.data.context_items, true);
+  assert.equal('notes/a.md#Heading' in ctx.data.context_items, false);
+  assert.equal('notes/a.md#Heading#{1}' in ctx.data.context_items, false);
+  assert.equal('notes/a.md2#Heading' in ctx.data.context_items, true);
+  assert.equal('notes/b.md#Heading' in ctx.data.context_items, true);
 });
 
-test('add_item preserves hierarchical named-context identity', (t) => {
+test('add_item preserves hierarchical named-context identity', () => {
   const source_ctx = create_context({
     'Repo/+mono': {
       key: 'Repo/+mono',
@@ -100,8 +67,8 @@ test('add_item preserves hierarchical named-context identity', (t) => {
 
   SmartContext.prototype.add_item.call(source_ctx, 'Repo');
 
-  t.true('Repo/+mono' in source_ctx.data.context_items);
-  t.true('Repo' in source_ctx.data.context_items);
+  assert.equal('Repo/+mono' in source_ctx.data.context_items, true);
+  assert.equal('Repo' in source_ctx.data.context_items, true);
 
   const named_ctx = create_context({
     'Repo/a.md': {
@@ -117,13 +84,13 @@ test('add_item preserves hierarchical named-context identity', (t) => {
     named_context: true,
   });
 
-  t.true('Repo/a.md' in named_ctx.data.context_items);
-  t.true('Repo' in named_ctx.data.context_items);
+  assert.equal('Repo/a.md' in named_ctx.data.context_items, true);
+  assert.equal('Repo' in named_ctx.data.context_items, true);
 });
 
 // THIS SCENARIO SHOULD NOT HAPPEN (IF SOURCE IS INCLUDED THEN ALL BLOCKS ARE INCLUDED)
 // HAPPENS WHEN ADDING BLOCKS THEN SUBSEQUENTLY ADDING SOURCE ITEM
-test('remove_by_path removes direct source and nested heading descendants', (t) => {
+test('remove_by_path removes direct source and nested heading descendants', () => {
   const ctx = create_context({
     'notes/a.md': {},
     'notes/a.md#Heading': {},
@@ -133,13 +100,13 @@ test('remove_by_path removes direct source and nested heading descendants', (t) 
 
   SmartContext.prototype.remove_by_path.call(ctx, 'notes/a.md');
 
-  t.false('notes/a.md' in ctx.data.context_items);
-  t.false('notes/a.md#Heading' in ctx.data.context_items);
-  t.false('notes/a.md#Heading{1}' in ctx.data.context_items);
-  t.true('notes/b.md' in ctx.data.context_items);
+  assert.equal('notes/a.md' in ctx.data.context_items, false);
+  assert.equal('notes/a.md#Heading' in ctx.data.context_items, false);
+  assert.equal('notes/a.md#Heading{1}' in ctx.data.context_items, false);
+  assert.equal('notes/b.md' in ctx.data.context_items, true);
 });
 
-test('remove_by_path removes descendant blocks when parent source is not directly included', (t) => {
+test('remove_by_path removes descendant blocks when parent source is not directly included', () => {
   const ctx = create_context({
     'notes/a.md#Heading': {},
     'notes/a.md#Heading{1}': {},
@@ -148,12 +115,12 @@ test('remove_by_path removes descendant blocks when parent source is not directl
 
   SmartContext.prototype.remove_by_path.call(ctx, 'notes/a.md');
 
-  t.false('notes/a.md#Heading' in ctx.data.context_items);
-  t.false('notes/a.md#Heading{1}' in ctx.data.context_items);
-  t.true('notes/b.md' in ctx.data.context_items);
+  assert.equal('notes/a.md#Heading' in ctx.data.context_items, false);
+  assert.equal('notes/a.md#Heading{1}' in ctx.data.context_items, false);
+  assert.equal('notes/b.md' in ctx.data.context_items, true);
 });
 
-test('remove_by_path preserves hierarchical named-context identity', (t) => {
+test('remove_by_path preserves hierarchical named-context identity', () => {
   const ctx = create_context({
     'Repo/+mono': {
       key: 'Repo/+mono',
@@ -173,14 +140,14 @@ test('remove_by_path preserves hierarchical named-context identity', (t) => {
     { folder: true },
   );
 
-  t.deepEqual(removed_keys, ['Repo/a.md']);
-  t.true('Repo/+mono' in ctx.data.context_items);
-  t.false('Repo/a.md' in ctx.data.context_items);
+  assert.deepEqual(removed_keys, ['Repo/a.md']);
+  assert.equal('Repo/+mono' in ctx.data.context_items, true);
+  assert.equal('Repo/a.md' in ctx.data.context_items, false);
 });
 
 // Core does not mutate or promote named-context children. The UI disables these
 // remove controls and directs users to open the source named context instead.
-test('remove_by_path does not promote named context children in Core', (t) => {
+test('remove_by_path does not promote named context children in Core', () => {
   const ctx = create_context({
     'named_ctx': { named_context: true, context_items: {
       'notes/a.md': {},
@@ -191,14 +158,14 @@ test('remove_by_path does not promote named context children in Core', (t) => {
 
   const removed_keys = SmartContext.prototype.remove_by_path.call(ctx, 'notes/a.md');
 
-  t.deepEqual(removed_keys, []);
-  t.true('named_ctx' in ctx.data.context_items);
-  t.false('notes/a.md' in ctx.data.context_items);
-  t.false('notes/b.md' in ctx.data.context_items);
-  t.true('other/c.md' in ctx.data.context_items);
+  assert.deepEqual(removed_keys, []);
+  assert.equal('named_ctx' in ctx.data.context_items, true);
+  assert.equal('notes/a.md' in ctx.data.context_items, false);
+  assert.equal('notes/b.md' in ctx.data.context_items, false);
+  assert.equal('other/c.md' in ctx.data.context_items, true);
 });
 
-test('emit_missing_context_item_event debounces duplicate warnings per context item', async (t) => {
+test('emit_missing_context_item_event debounces duplicate warnings per context item', async () => {
   const missing_key = 'external:../missing-file.md';
   const emitted = [];
   const ctx = {
@@ -228,11 +195,11 @@ test('emit_missing_context_item_event debounces duplicate warnings per context i
 
   await new Promise((resolve) => setTimeout(resolve, 25));
 
-  t.is(emitted.length, 1);
-  t.is(emitted[0].event_key, 'smart_context:missing_item');
-  t.is(emitted[0].payload.missing_key, missing_key);
-  t.is(emitted[0].payload.error, 'Error: second failure');
-  t.deepEqual(emitted[0].payload.btn_event_payload, {
+  assert.equal(emitted.length, 1);
+  assert.equal(emitted[0].event_key, 'smart_context:missing_item');
+  assert.equal(emitted[0].payload.missing_key, missing_key);
+  assert.equal(emitted[0].payload.error, 'Error: second failure');
+  assert.deepEqual(emitted[0].payload.btn_event_payload, {
     collection_key: 'smart_contexts',
     item_key: 'Note.md#codeblock',
     missing_key,
@@ -241,7 +208,7 @@ test('emit_missing_context_item_event debounces duplicate warnings per context i
 
 
 
-test('add_item never persists legacy exclusion metadata', (t) => {
+test('add_item never persists legacy exclusion metadata', () => {
   const ctx = create_context({});
 
   SmartContext.prototype.add_item.call(ctx, {
@@ -249,15 +216,15 @@ test('add_item never persists legacy exclusion metadata', (t) => {
     exclude: true,
   });
 
-  t.true('notes/a.md' in ctx.data.context_items);
-  t.false(Object.prototype.hasOwnProperty.call(
+  assert.equal('notes/a.md' in ctx.data.context_items, true);
+  assert.equal(Object.prototype.hasOwnProperty.call(
     ctx.data.context_items['notes/a.md'],
     'exclude',
-  ));
+  ), false);
 });
 
 for (const folder_first of [false, true]) {
-  test(`remove_by_paths preserves duplicate folder metadata with folder first: ${folder_first}`, (t) => {
+  test(`remove_by_paths preserves duplicate folder metadata with folder first: ${folder_first}`, () => {
     const ctx = create_context({
       'notes/branch/a.md': {},
       'notes/branch/a.md#Heading': {},
@@ -276,18 +243,18 @@ for (const folder_first of [false, true]) {
 
     const removed = ctx.remove_by_paths(targets);
 
-    t.deepEqual(removed, [
+    assert.deepEqual(removed, [
       'notes/branch/a.md', 'notes/branch/a.md#Heading', 'notes/branch/a.md{1}',
     ]);
-    t.deepEqual(Object.keys(ctx.data.context_items), [
+    assert.deepEqual(Object.keys(ctx.data.context_items), [
       'notes/branchish/b.md', 'notes/branch/Named', 'external:notes/branch/a.md',
     ]);
-    t.is(saves, 1);
-    t.is(events.length, 1);
-    t.true(events[0].payload.folder);
-    t.deepEqual(events[0].payload.removed_keys, [folder_first ? 'notes/branch' : 'notes/branch/']);
-    t.deepEqual(ctx.remove_by_paths(targets), []);
-    t.is(saves, 1);
-    t.is(events.length, 1);
+    assert.equal(saves, 1);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].payload.folder, true);
+    assert.deepEqual(events[0].payload.removed_keys, [folder_first ? 'notes/branch' : 'notes/branch/']);
+    assert.deepEqual(ctx.remove_by_paths(targets), []);
+    assert.equal(saves, 1);
+    assert.equal(events.length, 1);
   });
 }

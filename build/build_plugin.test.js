@@ -1,7 +1,8 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { build_plugin } from './build_plugin.js';
 
 function create_build_fixture(t) {
@@ -12,7 +13,7 @@ function create_build_fixture(t) {
   fs.writeFileSync(path.join(cwd, 'manifest.json'), JSON.stringify({ id: 'test-plugin' }));
   fs.writeFileSync(path.join(cwd, 'styles.css'), 'body {}');
 
-  t.teardown(() => {
+  t.after(() => {
     fs.rmSync(root_dir, { recursive: true, force: true });
   });
 
@@ -44,10 +45,10 @@ test('build_plugin appends the default Obsidian plugins path for vault folders',
     'plugins',
     'test-plugin',
   );
-  t.true(fs.existsSync(path.join(plugin_dir, 'main.js')));
-  t.true(fs.existsSync(path.join(plugin_dir, 'manifest.json')));
-  t.true(fs.existsSync(path.join(plugin_dir, 'styles.css')));
-  t.true(fs.existsSync(path.join(plugin_dir, '.hotreload')));
+  assert.equal(fs.existsSync(path.join(plugin_dir, 'main.js')), true);
+  assert.equal(fs.existsSync(path.join(plugin_dir, 'manifest.json')), true);
+  assert.equal(fs.existsSync(path.join(plugin_dir, 'styles.css')), true);
+  assert.equal(fs.existsSync(path.join(plugin_dir, '.hotreload')), true);
 });
 
 test('build_plugin uses configured plugins directories without appending the default path', async (t) => {
@@ -71,11 +72,11 @@ test('build_plugin uses configured plugins directories without appending the def
       'plugins',
       'test-plugin',
     );
-    t.true(fs.existsSync(path.join(plugin_dir, 'main.js')));
-    t.true(fs.existsSync(path.join(plugin_dir, 'manifest.json')));
-    t.true(fs.existsSync(path.join(plugin_dir, 'styles.css')));
-    t.true(fs.existsSync(path.join(plugin_dir, '.hotreload')));
-    t.false(fs.existsSync(duplicated_plugin_dir));
+    assert.equal(fs.existsSync(path.join(plugin_dir, 'main.js')), true);
+    assert.equal(fs.existsSync(path.join(plugin_dir, 'manifest.json')), true);
+    assert.equal(fs.existsSync(path.join(plugin_dir, 'styles.css')), true);
+    assert.equal(fs.existsSync(path.join(plugin_dir, '.hotreload')), true);
+    assert.equal(fs.existsSync(duplicated_plugin_dir), false);
   }
 });
 
@@ -149,10 +150,10 @@ test('build_plugin de-duplicates imported styles by content and normalizes sourc
   });
 
   const dist_styles = fs.readFileSync(path.join(fixture.cwd, 'dist', 'styles.css'), 'utf8');
-  t.is(dist_styles.split(shared_style_content).length - 1, 1);
-  t.is(dist_styles.split(dependency_style_content).length - 1, 1);
-  t.true(dist_styles.includes('/* Imported from: plugin-repo/src/components/local.css */'));
-  t.true(dist_styles.includes('/* Imported from: smart-view/src/components/dependency.css */'));
-  t.false(dist_styles.includes(fixture.root_dir));
-  t.false(dist_styles.includes('node_modules'));
+  assert.equal(dist_styles.split(shared_style_content).length - 1, 1);
+  assert.equal(dist_styles.split(dependency_style_content).length - 1, 1);
+  assert.equal(dist_styles.includes('/* Imported from: plugin-repo/src/components/local.css */'), true);
+  assert.equal(dist_styles.includes('/* Imported from: smart-view/src/components/dependency.css */'), true);
+  assert.equal(dist_styles.includes(fixture.root_dir), false);
+  assert.equal(dist_styles.includes('node_modules'), false);
 });

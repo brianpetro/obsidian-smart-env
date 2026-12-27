@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { context_to_md_tree } from './to_md_tree.js';
 
 function file_href_from_absolute_path(absolute_path = '') {
@@ -57,7 +58,7 @@ function build_smart_context(keys = [], params = {}) {
   };
 }
 
-test('context_to_md_tree builds a nested wikilink tree from context_items', (t) => {
+test('context_to_md_tree builds a nested wikilink tree from context_items', () => {
   const smart_context = build_smart_context([
     'projects/spec.md',
     'projects/notes/meeting.md',
@@ -66,7 +67,7 @@ test('context_to_md_tree builds a nested wikilink tree from context_items', (t) 
     'projects/spec.md#Overview',
   ]);
 
-  t.is(
+  assert.equal(
     context_to_md_tree(smart_context),
     [
       '- projects',
@@ -81,7 +82,7 @@ test('context_to_md_tree builds a nested wikilink tree from context_items', (t) 
   );
 });
 
-test('context_to_md_tree applies a caller filter to the rendered items', (t) => {
+test('context_to_md_tree applies a caller filter to the rendered items', () => {
   const smart_context = build_smart_context(
     [
       'root.md',
@@ -99,7 +100,7 @@ test('context_to_md_tree applies a caller filter to the rendered items', (t) => 
     },
   );
 
-  t.is(
+  assert.equal(
     context_to_md_tree(smart_context, (item) => {
       return item.data.d <= 1 && item.data.inlink !== true;
     }),
@@ -111,7 +112,7 @@ test('context_to_md_tree applies a caller filter to the rendered items', (t) => 
   );
 });
 
-test('context_to_md_tree resolves external links with adapter.getFilePath when available', (t) => {
+test('context_to_md_tree resolves external links with adapter.getFilePath when available', () => {
   const vault_root_path = process.platform === 'win32'
     ? 'C:\\Users\\brian\\Documents\\vault'
     : '/Users/brian/Documents/vault'
@@ -145,7 +146,7 @@ test('context_to_md_tree resolves external links with adapter.getFilePath when a
     },
   );
 
-  t.is(
+  assert.equal(
     context_to_md_tree(smart_context),
     [
       '- smartconnections.app',
@@ -157,7 +158,7 @@ test('context_to_md_tree resolves external links with adapter.getFilePath when a
   );
 });
 
-test('context_to_md_tree falls back to adapter.getFullPath for external links', (t) => {
+test('context_to_md_tree falls back to adapter.getFullPath for external links', () => {
   const vault_root_path = process.platform === 'win32'
     ? 'C:\\Users\\brian\\Documents\\vault'
     : '/Users/brian/Documents/vault'
@@ -188,7 +189,7 @@ test('context_to_md_tree falls back to adapter.getFullPath for external links', 
     },
   );
 
-  t.is(
+  assert.equal(
     context_to_md_tree(smart_context),
     [
       '- smartconnections.app',
@@ -197,7 +198,7 @@ test('context_to_md_tree falls back to adapter.getFullPath for external links', 
   );
 });
 
-test('context_to_md_tree keeps expanded external-folder files as file links', (t) => {
+test('context_to_md_tree keeps expanded external-folder files as file links', () => {
   const vault_root_path = process.platform === 'win32'
     ? 'C:\\Users\\brian\\Documents\\vault'
     : '/Users/brian/Documents/vault'
@@ -239,7 +240,7 @@ test('context_to_md_tree keeps expanded external-folder files as file links', (t
     },
   );
 
-  t.is(
+  assert.equal(
     context_to_md_tree(smart_context),
     [
       '- smartconnections.app',
@@ -250,7 +251,7 @@ test('context_to_md_tree keeps expanded external-folder files as file links', (t
   );
 });
 
-test('context_to_md_tree supports folder items from raw context_items', (t) => {
+test('context_to_md_tree supports folder items from raw context_items', () => {
   const smart_context = {
     data: {
       context_items: {
@@ -260,7 +261,7 @@ test('context_to_md_tree supports folder items from raw context_items', (t) => {
     },
   };
 
-  t.is(
+  assert.equal(
     context_to_md_tree(smart_context),
     [
       '- research',

@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { SecretComponent, Setting } from 'obsidian';
 import {
   create_settings_group_rerender,
@@ -14,7 +15,7 @@ function create_test_element() {
   };
 }
 
-test.serial('resolve all settings once and refresh only the live, changed group', t => {
+test('resolve all settings once and refresh only the live, changed group', () => {
   const original = Setting.prototype.addDropdown;
   const values = [];
   let change;
@@ -51,23 +52,23 @@ test.serial('resolve all settings once and refresh only the live, changed group'
       default_group_name: 'Main',
       group_params: { Other: { order: 1 } },
     });
-    t.is(evaluations, 1);
-    t.deepEqual(values, ['C', 'A']);
+    assert.equal(evaluations, 1);
+    assert.deepEqual(values, ['C', 'A']);
 
     change('updated');
-    t.is(evaluations, 2);
-    t.deepEqual(values, ['C', 'A', 'B']);
+    assert.equal(evaluations, 2);
+    assert.deepEqual(values, ['C', 'A', 'B']);
 
     change('again');
-    t.false(group.isConnected);
-    t.is(evaluations, 2);
-    t.deepEqual(values, ['C', 'A', 'B']);
+    assert.equal(group.isConnected, false);
+    assert.equal(evaluations, 2);
+    assert.deepEqual(values, ['C', 'A', 'B']);
   } finally {
     Setting.prototype.addDropdown = original;
   }
 });
 
-test('rerender clears container and calls render_group', t => {
+test('rerender clears container and calls render_group', () => {
   const call_order = [];
   const scope = { settings: {} };
   const container = {
@@ -91,13 +92,13 @@ test('rerender clears container and calls render_group', t => {
 
   const result = rerender();
 
-  t.is(call_order[0], 'cleared');
-  t.is(call_order.length, 2);
-  t.deepEqual(call_order[1], ['Group', scope, {}, container, group_params]);
-  t.deepEqual(result, { rendered: true });
+  assert.equal(call_order[0], 'cleared');
+  assert.equal(call_order.length, 2);
+  assert.deepEqual(call_order[1], ['Group', scope, {}, container, group_params]);
+  assert.deepEqual(result, { rendered: true });
 });
 
-test('rerender returns null without container', t => {
+test('rerender returns null without container', () => {
   const rerender = create_settings_group_rerender({}, {
     container: null,
     group_name: 'Group',
@@ -105,10 +106,10 @@ test('rerender returns null without container', t => {
     group_params: {},
   });
 
-  t.is(rerender(), null);
+  assert.equal(rerender(), null);
 });
 
-test.serial('secret setting stores the selected credential ID without writing the keyring', t => {
+test('secret setting stores the selected credential ID without writing the keyring', () => {
   const original_set_value = SecretComponent.prototype.setValue;
   const original_on_change = SecretComponent.prototype.onChange;
   const keyring_writes = [];
@@ -153,20 +154,20 @@ test.serial('secret setting stores the selected credential ID without writing th
       create_test_element(),
     );
 
-    t.truthy(secret_component);
-    t.is(secret_component.test_value, 'openai-work');
+    assert.ok(secret_component);
+    assert.equal(secret_component.test_value, 'openai-work');
 
     secret_component.test_on_change('openai-personal');
 
-    t.is(scope.settings.api_key, 'openai-personal');
-    t.deepEqual(keyring_writes, []);
+    assert.equal(scope.settings.api_key, 'openai-personal');
+    assert.deepEqual(keyring_writes, []);
   } finally {
     SecretComponent.prototype.setValue = original_set_value;
     SecretComponent.prototype.onChange = original_on_change;
   }
 });
 
-test.serial('text setting debounce delays writes and coalesces changes', async t => {
+test('text setting debounce delays writes and coalesces changes', async () => {
   const original_add_text = Setting.prototype.addText;
   let text_component;
 
@@ -206,9 +207,9 @@ test.serial('text setting debounce delays writes and coalesces changes', async t
     text_component.test_on_change('a');
     text_component.test_on_change('ab');
 
-    t.is(scope.settings.query, '');
+    assert.equal(scope.settings.query, '');
     await new Promise(resolve => setTimeout(resolve, 20));
-    t.is(scope.settings.query, 'ab');
+    assert.equal(scope.settings.query, 'ab');
   } finally {
     Setting.prototype.addText = original_add_text;
   }

@@ -1,7 +1,8 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { SmartSource } from './smart_source.js';
 
-test('repair import forces a fresh source parse', async t => {
+test('repair import forces a fresh source parse', async () => {
   const source = Object.create(SmartSource.prototype);
   source.data = {
     block_embedding_selection: {
@@ -22,14 +23,14 @@ test('repair import forces a fresh source parse', async t => {
 
   await source.import({ reason: 'block-range-repair' });
 
-  t.deepEqual(import_params, {
+  assert.deepEqual(import_params, {
     reason: 'block-range-repair',
     refresh: true,
   });
-  t.false(source._queue_import);
+  assert.equal(source._queue_import, false);
 });
 
-test('blocks_data is the only shared sharded block state', t => {
+test('blocks_data is the only shared sharded block state', () => {
   const source = Object.create(SmartSource.prototype);
   source.data = {
     key: 'Notes/Test.md',
@@ -47,28 +48,28 @@ test('blocks_data is the only shared sharded block state', t => {
     },
   };
 
-  t.true(source.blocks_initialized);
-  t.deepEqual(source.block_keys, ['#Current', '#Stale']);
-  t.true(source.has_block('#Current'));
-  t.deepEqual(source.get_block_lines('#Current'), [1, 3]);
+  assert.equal(source.blocks_initialized, true);
+  assert.deepEqual(source.block_keys, ['#Current', '#Stale']);
+  assert.equal(source.has_block('#Current'), true);
+  assert.deepEqual(source.get_block_lines('#Current'), [1, 3]);
 
   source.replace_blocks({
     '#Current': [2, 5],
     '#New': [6, 7],
   });
 
-  t.false(Object.prototype.hasOwnProperty.call(source.data, 'blocks'));
-  t.deepEqual(source.block_keys, ['#Current', '#New']);
-  t.deepEqual(source.data.blocks_data['#Current'], {
+  assert.equal(Object.prototype.hasOwnProperty.call(source.data, 'blocks'), false);
+  assert.deepEqual(source.block_keys, ['#Current', '#New']);
+  assert.deepEqual(source.data.blocks_data['#Current'], {
     key: 'Notes/Test.md#Current',
     lines: [2, 5],
     payload: 'current',
   });
-  t.deepEqual(source.data.blocks_data['#New'], {
+  assert.deepEqual(source.data.blocks_data['#New'], {
     key: 'Notes/Test.md#New',
     lines: [6, 7],
   });
-  t.false(source.has_block('#Stale'));
+  assert.equal(source.has_block('#Stale'), false);
 });
 
 function create_block_selection_source(params = {}) {
@@ -145,7 +146,7 @@ function get_selected_sub_keys(source) {
   ;
 }
 
-function assert_selected_ranges_do_not_overlap(t, source) {
+function assert_selected_ranges_do_not_overlap(source) {
   const selected_ranges = Object.values(source.data.blocks_data)
     .filter((block_data) => block_data.should_embed === true)
     .map((block_data) => block_data.lines)
@@ -153,11 +154,11 @@ function assert_selected_ranges_do_not_overlap(t, source) {
   ;
 
   for (let i = 1; i < selected_ranges.length; i += 1) {
-    t.true(selected_ranges[i][0] > selected_ranges[i - 1][1]);
+    assert.equal(selected_ranges[i][0] > selected_ranges[i - 1][1], true);
   }
 }
 
-test('block embedding selection prefers disjoint descendants when estimated loss ties', t => {
+test('block embedding selection prefers disjoint descendants when estimated loss ties', () => {
   const { source, blocks, block_collection } = create_block_selection_source({
     blocks_data: {
       '#Parent': {
@@ -175,20 +176,20 @@ test('block embedding selection prefers disjoint descendants when estimated loss
     },
   });
 
-  t.true(source.ensure_block_embedding_selection({ force: true }));
-  t.deepEqual(get_selected_sub_keys(source), [
+  assert.equal(source.ensure_block_embedding_selection({ force: true }), true);
+  assert.deepEqual(get_selected_sub_keys(source), [
     '#Parent#{1}',
     '#Parent#{2}',
   ]);
-  t.false(blocks['Notes/Test.md#Parent']._queue_embed);
-  t.true(blocks['Notes/Test.md#Parent'].staged_content_cleared);
-  t.true(block_collection.embed_queue_dirty);
-  assert_selected_ranges_do_not_overlap(t, source);
-  t.false(source.ensure_block_embedding_selection());
+  assert.equal(blocks['Notes/Test.md#Parent']._queue_embed, false);
+  assert.equal(blocks['Notes/Test.md#Parent'].staged_content_cleared, true);
+  assert.equal(block_collection.embed_queue_dirty, true);
+  assert_selected_ranges_do_not_overlap(source);
+  assert.equal(source.ensure_block_embedding_selection(), false);
 });
 
 
-test('block embedding selection counts uncovered root content as descendant loss', t => {
+test('block embedding selection counts uncovered root content as descendant loss', () => {
   const { source } = create_block_selection_source({
     min_chars: 1,
     blocks_data: {
@@ -208,12 +209,12 @@ test('block embedding selection counts uncovered root content as descendant loss
   });
 
   source.ensure_block_embedding_selection({ force: true });
-  t.deepEqual(get_selected_sub_keys(source), ['#']);
-  assert_selected_ranges_do_not_overlap(t, source);
+  assert.deepEqual(get_selected_sub_keys(source), ['#']);
+  assert_selected_ranges_do_not_overlap(source);
 });
 
 
-test('block embedding selection queues import when persisted sizes are missing', t => {
+test('block embedding selection queues import when persisted sizes are missing', () => {
   const { source } = create_block_selection_source({
     blocks_data: {
       '#Parent': {
@@ -225,12 +226,12 @@ test('block embedding selection queues import when persisted sizes are missing',
     source.import_queued = true;
   };
 
-  t.false(source.ensure_block_embedding_selection());
-  t.true(source.import_queued);
-  t.false(Object.hasOwn(source.data.blocks_data['#Parent'], 'should_embed'));
+  assert.equal(source.ensure_block_embedding_selection(), false);
+  assert.equal(source.import_queued, true);
+  assert.equal(Object.hasOwn(source.data.blocks_data['#Parent'], 'should_embed'), false);
 });
 
-test('block embedding selection changes from fitting parent to less-lossy siblings when max input shrinks', t => {
+test('block embedding selection changes from fitting parent to less-lossy siblings when max input shrinks', () => {
   const {
     source,
     blocks,
@@ -258,21 +259,21 @@ test('block embedding selection changes from fitting parent to less-lossy siblin
   });
 
   source.ensure_block_embedding_selection({ force: true });
-  t.deepEqual(get_selected_sub_keys(source), ['#Parent']);
+  assert.deepEqual(get_selected_sub_keys(source), ['#Parent']);
 
   source.env.embedding_models.default.data.max_tokens = 100;
-  t.true(source.ensure_block_embedding_selection());
-  t.deepEqual(get_selected_sub_keys(source), [
+  assert.equal(source.ensure_block_embedding_selection(), true);
+  assert.deepEqual(get_selected_sub_keys(source), [
     '#Parent#{1}',
     '#Parent#{3}',
   ]);
-  t.false(blocks['Notes/Test.md#Parent']._queue_embed);
-  t.is(source.data.block_embedding_selection.max_input_chars, 370);
-  t.deepEqual(runtime_calls, []);
-  assert_selected_ranges_do_not_overlap(t, source);
+  assert.equal(blocks['Notes/Test.md#Parent']._queue_embed, false);
+  assert.equal(source.data.block_embedding_selection.max_input_chars, 370);
+  assert.deepEqual(runtime_calls, []);
+  assert_selected_ranges_do_not_overlap(source);
 });
 
-test('block embedding selection durably queues re-import for malformed ranges', t => {
+test('block embedding selection durably queues re-import for malformed ranges', () => {
   const malformed_ranges = [
     null,
     [null, 4],
@@ -303,17 +304,17 @@ test('block embedding selection durably queues re-import for malformed ranges', 
 
     source.ensure_block_embedding_selection();
 
-    t.true(source.import_queued);
-    t.false(source.data.blocks_data['#Bad'].should_embed);
-    t.true(source.data.block_embedding_selection.requires_reimport);
+    assert.equal(source.import_queued, true);
+    assert.equal(source.data.blocks_data['#Bad'].should_embed, false);
+    assert.equal(source.data.block_embedding_selection.requires_reimport, true);
 
     source.import_queued = false;
     source.ensure_block_embedding_selection();
-    t.true(source.import_queued);
+    assert.equal(source.import_queued, true);
   }
 });
 
-test('block embedding selection accepts zero-based integer ranges', t => {
+test('block embedding selection accepts zero-based integer ranges', () => {
   const { source } = create_block_selection_source({
     blocks_data: {
       '#Start': {
@@ -325,11 +326,11 @@ test('block embedding selection accepts zero-based integer ranges', t => {
 
   source.ensure_block_embedding_selection({ force: true });
 
-  t.true(source.data.blocks_data['#Start'].should_embed);
-  t.false(source.data.block_embedding_selection.requires_reimport);
+  assert.equal(source.data.blocks_data['#Start'].should_embed, true);
+  assert.equal(source.data.block_embedding_selection.requires_reimport, false);
 });
 
-test('block embedding selection queues re-import and fails closed for crossing ranges', t => {
+test('block embedding selection queues re-import and fails closed for crossing ranges', () => {
   const { source } = create_block_selection_source({
     blocks_data: {
       '#A': {
@@ -354,11 +355,11 @@ test('block embedding selection queues re-import and fails closed for crossing r
     console.warn = original_warn;
   }
 
-  t.true(source.import_queued);
-  t.deepEqual(get_selected_sub_keys(source), []);
-  t.true(source.data.block_embedding_selection.requires_reimport);
+  assert.equal(source.import_queued, true);
+  assert.deepEqual(get_selected_sub_keys(source), []);
+  assert.equal(source.data.block_embedding_selection.requires_reimport, true);
 
   source.import_queued = false;
   source.ensure_block_embedding_selection();
-  t.true(source.import_queued);
+  assert.equal(source.import_queued, true);
 });

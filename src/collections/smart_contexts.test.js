@@ -1,7 +1,8 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { SmartContexts } from './smart_contexts.js';
 
-test('remove_missing_item removes item from referenced SmartContext', (t) => {
+test('remove_missing_item removes item from referenced SmartContext', () => {
   const removed_keys = [];
   const emitted = [];
   const scope = {
@@ -26,7 +27,7 @@ test('remove_missing_item removes item from referenced SmartContext', (t) => {
     missing_key: 'external:../missing-file.md',
   });
 
-  t.true(result);
-  t.deepEqual(removed_keys, ['external:../missing-file.md']);
-  t.true(emitted.some((event) => event.event_key === 'context:missing_item_removed'));
+  assert.equal(result, true);
+  assert.deepEqual(removed_keys, ['external:../missing-file.md']);
+  assert.equal(emitted.some((event) => event.event_key === 'context:missing_item_removed'), true);
 });

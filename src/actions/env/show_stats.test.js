@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import {
   collect_collection_inspection_records,
   collect_collection_stats,
@@ -62,7 +63,7 @@ function reasons_by_key(result) {
   return Object.fromEntries(result.reasons.map((reason) => [reason.key, reason]));
 }
 
-test('skipped inspection explains all ineligible sources and marks unexpected vectors as a subset', async (t) => {
+test('skipped inspection explains all ineligible sources and marks unexpected vectors as a subset', async () => {
   const collection = {
     collection_key: 'smart_sources',
     settings: {
@@ -114,12 +115,12 @@ test('skipped inspection explains all ineligible sources and marks unexpected ve
   });
   const reasons = reasons_by_key(result);
 
-  t.is(result.records.length, 5);
-  t.deepEqual(result.status_counts, {
+  assert.equal(result.records.length, 5);
+  assert.deepEqual(result.status_counts, {
     skipped: 3,
     unexpected: 2,
   });
-  t.deepEqual(
+  assert.deepEqual(
     result.records.map((record) => record.key),
     [
       'below-minimum-unexpected.md',
@@ -129,22 +130,22 @@ test('skipped inspection explains all ineligible sources and marks unexpected ve
       'policy.md',
     ],
   );
-  t.is(reasons.below_minimum_size.count, 2);
-  t.is(reasons.source_type_excluded.count, 1);
-  t.is(reasons.source_unavailable.count, 1);
-  t.is(reasons.current_policy.count, 1);
-  t.true(
+  assert.equal(reasons.below_minimum_size.count, 2);
+  assert.equal(reasons.source_type_excluded.count, 1);
+  assert.equal(reasons.source_unavailable.count, 1);
+  assert.equal(reasons.current_policy.count, 1);
+  assert.equal(
     result.records.find((record) => record.key === 'excluded.base')
-      .reason_detail.includes('.base'),
+      .reason_detail.includes('.base'), true,
   );
-  t.is(
+  assert.equal(
     result.records.find((record) => record.key === 'below-minimum-unexpected.md')
       .status_key,
     'unexpected',
   );
 });
 
-test('unexpected inspection returns only ineligible items with a current vector', async (t) => {
+test('unexpected inspection returns only ineligible items with a current vector', async () => {
   const collection = {
     collection_key: 'smart_sources',
     settings: {
@@ -176,15 +177,15 @@ test('unexpected inspection returns only ineligible items with a current vector'
     yield_after_ms: Number.POSITIVE_INFINITY,
   });
 
-  t.deepEqual(result.records.map((record) => record.key), ['unexpected.md']);
-  t.deepEqual(result.status_counts, {
+  assert.deepEqual(result.records.map((record) => record.key), ['unexpected.md']);
+  assert.deepEqual(result.status_counts, {
     skipped: 0,
     unexpected: 1,
   });
-  t.is(result.reasons[0].key, 'below_minimum_size');
+  assert.equal(result.reasons[0].key, 'below_minimum_size');
 });
 
-test('block inspection distinguishes minimum-size skips from coverage-plan skips', async (t) => {
+test('block inspection distinguishes minimum-size skips from coverage-plan skips', async () => {
   const collection = {
     collection_key: 'smart_blocks',
     settings: {
@@ -222,29 +223,26 @@ test('block inspection distinguishes minimum-size skips from coverage-plan skips
     yield_after_ms: Number.POSITIVE_INFINITY,
   });
 
-  t.deepEqual(
+  assert.deepEqual(
     result.records.map((record) => record.key),
     ['a.md#Small', 'a.md#Exact', 'b.md#Later'],
   );
-  t.is(result.records[0].reason_key, 'below_minimum_size');
-  t.is(result.records[0].status_key, 'unexpected');
-  t.is(result.records[1].reason_key, 'block_coverage_plan');
-  t.is(result.records[2].reason_key, 'block_coverage_plan');
-  t.is(result.records[0].line_start, 2);
-  t.is(result.records[0].line_end, 4);
+  assert.equal(result.records[0].reason_key, 'below_minimum_size');
+  assert.equal(result.records[0].status_key, 'unexpected');
+  assert.equal(result.records[1].reason_key, 'block_coverage_plan');
+  assert.equal(result.records[2].reason_key, 'block_coverage_plan');
+  assert.equal(result.records[0].line_start, 2);
+  assert.equal(result.records[0].line_end, 4);
 });
 
-test('inspection rejects unsupported statuses', async (t) => {
-  await t.throwsAsync(
+test('inspection rejects unsupported statuses', async () => {
+  await assert.rejects(
     collect_collection_inspection_records({}, { status: 'missing' }),
-    {
-      instanceOf: TypeError,
-      message: 'Unsupported collection inspection status: missing',
-    },
+    err => err instanceof TypeError && err.message === 'Unsupported collection inspection status: missing',
   );
 });
 
-test('block stats flag sources whose active embedding refs share a vector row', async (t) => {
+test('block stats flag sources whose active embedding refs share a vector row', async () => {
   const source_a = { key: 'a.md' };
   const source_b = { key: 'b.md' };
   const source_c = { key: 'c.md' };
@@ -292,9 +290,9 @@ test('block stats flag sources whose active embedding refs share a vector row', 
     yield_after_ms: Number.POSITIVE_INFINITY,
   });
 
-  t.is(stats.embedding_integrity.duplicate_ref_count, 2);
-  t.is(stats.embedding_integrity.duplicate_block_count, 4);
-  t.deepEqual(
+  assert.equal(stats.embedding_integrity.duplicate_ref_count, 2);
+  assert.equal(stats.embedding_integrity.duplicate_block_count, 4);
+  assert.deepEqual(
     stats.embedding_integrity.sources.map((record) => ({
       source_key: record.source_key,
       block_count: record.block_count,
@@ -307,7 +305,7 @@ test('block stats flag sources whose active embedding refs share a vector row', 
   );
 });
 
-test('embedding integrity repair clears shared refs and re-imports flagged sources once', async (t) => {
+test('embedding integrity repair clears shared refs and re-imports flagged sources once', async () => {
   const calls = [];
   const source_a = { key: 'a.md' };
   const source_b = { key: 'b.md' };
@@ -331,7 +329,7 @@ test('embedding integrity repair clears shared refs and re-imports flagged sourc
   });
   const embeddings = create_embeddings();
   embeddings.set_item_vector = (item, vec) => {
-    t.is(vec, null);
+    assert.equal(vec, null);
     calls.push(`clear:${item.key}`);
     delete item.data.embedding.default[MODEL_FINGERPRINT];
   };
@@ -357,28 +355,28 @@ test('embedding integrity repair clears shared refs and re-imports flagged sourc
 
   const result = await repair_block_embedding_integrity(env);
 
-  t.deepEqual(result, {
+  assert.deepEqual(result, {
     cleared_block_refs: 2,
     reimported_sources: 2,
   });
-  t.deepEqual(calls, [
+  assert.deepEqual(calls, [
     'clear:a.md#First',
     'clear:b.md#Second',
     'queue:a.md',
     'queue:b.md',
     'run',
   ]);
-  t.truthy(unique.data.embedding.default[MODEL_FINGERPRINT]);
+  assert.ok(unique.data.embedding.default[MODEL_FINGERPRINT]);
 });
 
-test('embedding integrity repair validates source re-import before clearing refs', async (t) => {
+test('embedding integrity repair validates source re-import before clearing refs', async () => {
   const source_a = { key: 'a.md' };
   const source_b = { key: 'b.md' };
   const cleared = [];
   const embeddings = create_embeddings();
   embeddings.set_item_vector = (item) => cleared.push(item);
 
-  await t.throwsAsync(
+  await assert.rejects(
     repair_block_embedding_integrity({
       smart_blocks: {
         collection_key: 'smart_blocks',
@@ -402,5 +400,5 @@ test('embedding integrity repair validates source re-import before clearing refs
     }),
     { message: 'Source re-import is unavailable' },
   );
-  t.deepEqual(cleared, []);
+  assert.deepEqual(cleared, []);
 });

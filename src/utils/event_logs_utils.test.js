@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 
 import {
   get_native_notice_message,
@@ -10,19 +11,19 @@ import {
   should_show_native_notice,
 } from './event_logs_utils.js';
 
-test('get_notification_setting_key is normalized and fail-closed', (t) => {
-  t.is(get_notification_setting_key(' Warning '), 'native_notice_warning');
-  t.is(get_notification_setting_key('unknown'), null);
-  t.is(get_notification_setting_key(null), null);
+test('get_notification_setting_key is normalized and fail-closed', () => {
+  assert.equal(get_notification_setting_key(' Warning '), 'native_notice_warning');
+  assert.equal(get_notification_setting_key('unknown'), null);
+  assert.equal(get_notification_setting_key(null), null);
 });
 
-test('is_event_log_muted reads muted from item data', (t) => {
-  t.true(is_event_log_muted({ data: { muted: true } }));
-  t.false(is_event_log_muted({ data: { muted: false } }));
-  t.false(is_event_log_muted({}));
+test('is_event_log_muted reads muted from item data', () => {
+  assert.equal(is_event_log_muted({ data: { muted: true } }), true);
+  assert.equal(is_event_log_muted({ data: { muted: false } }), false);
+  assert.equal(is_event_log_muted({}), false);
 });
 
-test('should_show_native_notice respects level, settings, and mute state', (t) => {
+test('should_show_native_notice respects level, settings, and mute state', () => {
   const instance = {
     settings: {
       native_notice_error: true,
@@ -42,50 +43,50 @@ test('should_show_native_notice respects level, settings, and mute state', (t) =
     },
   };
 
-  t.true(should_show_native_notice(instance, {
+  assert.equal(should_show_native_notice(instance, {
     event_key: 'sync:error',
     event: { level: 'error' },
-  }));
+  }), true);
 
-  t.false(should_show_native_notice(instance, {
+  assert.equal(should_show_native_notice(instance, {
     event_key: 'sync:warning',
     event: { level: 'warning' },
-  }));
+  }), false);
 
-  t.false(should_show_native_notice(instance, {
+  assert.equal(should_show_native_notice(instance, {
     event_key: 'sync:muted',
     event: { level: 'error' },
-  }));
+  }), false);
 
-  t.false(should_show_native_notice(instance, {
+  assert.equal(should_show_native_notice(instance, {
     event_key: 'sync:unknown',
     event: { level: 'unknown' },
-  }));
+  }), false);
 });
 
-test('get_native_notice_timeout respects overrides and level defaults', (t) => {
-  t.is(get_native_notice_timeout('domain:event', { level: 'info' }), notice_timeout_ms);
-  t.is(get_native_notice_timeout('milestones:first_achieved', { level: 'milestone' }), milestone_notice_timeout_ms);
-  t.is(get_native_notice_timeout('domain:event', { level: 'warning', timeout_ms: 1500 }), 1500);
-  t.is(get_native_notice_timeout('domain:event', { level: 'info', timeout: 0 }), 0);
-  t.is(get_native_notice_timeout('domain:event', { level: 'warning', timeout: -1 }), notice_timeout_ms);
+test('get_native_notice_timeout respects overrides and level defaults', () => {
+  assert.equal(get_native_notice_timeout('domain:event', { level: 'info' }), notice_timeout_ms);
+  assert.equal(get_native_notice_timeout('milestones:first_achieved', { level: 'milestone' }), milestone_notice_timeout_ms);
+  assert.equal(get_native_notice_timeout('domain:event', { level: 'warning', timeout_ms: 1500 }), 1500);
+  assert.equal(get_native_notice_timeout('domain:event', { level: 'info', timeout: 0 }), 0);
+  assert.equal(get_native_notice_timeout('domain:event', { level: 'warning', timeout: -1 }), notice_timeout_ms);
 });
 
-test('get_native_notice_message prefers message, then details, then milestone, then event key', (t) => {
-  t.is(get_native_notice_message('sync:error', {
+test('get_native_notice_message prefers message, then details, then milestone, then event key', () => {
+  assert.equal(get_native_notice_message('sync:error', {
     message: 'Primary message',
     details: 'More details',
     milestone: 'Milestone fallback',
   }), 'Primary message');
 
-  t.is(get_native_notice_message('sync:error', {
+  assert.equal(get_native_notice_message('sync:error', {
     details: 'More details',
     milestone: 'Milestone fallback',
   }), 'More details');
 
-  t.is(get_native_notice_message('milestones:first_achieved', {
+  assert.equal(get_native_notice_message('milestones:first_achieved', {
     milestone: 'Milestone fallback',
   }), 'Milestone fallback');
 
-  t.is(get_native_notice_message('sync:error', {}), 'sync:error');
+  assert.equal(get_native_notice_message('sync:error', {}), 'sync:error');
 });

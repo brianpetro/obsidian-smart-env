@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 
 import {
   are_all_levels_active,
@@ -17,31 +18,31 @@ import {
   consume_live_update_entries,
 } from './notifications_feed_utils.js';
 
-test('get_entry_level is payload-first and keeps legacy fallback', (t) => {
-  t.is(get_entry_level({
+test('get_entry_level is payload-first and keeps legacy fallback', () => {
+  assert.equal(get_entry_level({
     event_key: 'notification:warning',
     event: { level: ' error ' },
   }), 'error');
 
-  t.is(get_entry_level({
+  assert.equal(get_entry_level({
     event_key: 'notification:info',
     event: {},
   }), 'info');
 });
 
-test('get_entry_level supports display-only error fallback for feed rows', (t) => {
-  t.is(get_entry_level({
+test('get_entry_level supports display-only error fallback for feed rows', () => {
+  assert.equal(get_entry_level({
     event_key: 'sync:error',
     event: {},
   }), 'error');
 
-  t.is(get_entry_level({
+  assert.equal(get_entry_level({
     event_key: 'sync:warning',
     event: {},
   }), null);
 });
 
-test('canonical helpers ignore feed-only fallback rows', (t) => {
+test('canonical helpers ignore feed-only fallback rows', () => {
   const feed_only_entry = {
     event_key: 'sync:error',
     event: {},
@@ -51,46 +52,46 @@ test('canonical helpers ignore feed-only fallback rows', (t) => {
     event: { level: 'error' },
   };
 
-  t.is(get_canonical_entry_level(feed_only_entry), null);
-  t.false(is_canonical_notification_entry(feed_only_entry));
+  assert.equal(get_canonical_entry_level(feed_only_entry), null);
+  assert.equal(is_canonical_notification_entry(feed_only_entry), false);
 
-  t.is(get_canonical_entry_level(canonical_entry), 'error');
-  t.true(is_canonical_notification_entry(canonical_entry));
+  assert.equal(get_canonical_entry_level(canonical_entry), 'error');
+  assert.equal(is_canonical_notification_entry(canonical_entry), true);
 });
 
-test('all-level filter helpers support All plus explicit Debug token semantics', (t) => {
+test('all-level filter helpers support All plus explicit Debug token semantics', () => {
   const all_levels = create_all_levels_set();
-  t.true(are_all_levels_active(all_levels));
-  t.true(all_levels.has(debug_levels_filter_key));
+  assert.equal(are_all_levels_active(all_levels), true);
+  assert.equal(all_levels.has(debug_levels_filter_key), true);
 
   const warning_only = get_next_active_levels(all_levels, { level: 'warning' });
-  t.false(are_all_levels_active(warning_only));
-  t.deepEqual([...warning_only], ['warning']);
+  assert.equal(are_all_levels_active(warning_only), false);
+  assert.deepEqual([...warning_only], ['warning']);
 
   const warning_and_debug = get_next_active_levels(warning_only, { level: debug_levels_filter_key });
-  t.deepEqual([...warning_and_debug].sort(), [debug_levels_filter_key, 'warning']);
+  assert.deepEqual([...warning_and_debug].sort(), [debug_levels_filter_key, 'warning']);
 
   const debug_only = get_next_active_levels(warning_and_debug, { level: 'warning' });
-  t.deepEqual([...debug_only], [debug_levels_filter_key]);
+  assert.deepEqual([...debug_only], [debug_levels_filter_key]);
 
   const reset_to_all = get_next_active_levels(debug_only, { level: debug_levels_filter_key });
-  t.true(are_all_levels_active(reset_to_all));
+  assert.equal(are_all_levels_active(reset_to_all), true);
 
   const explicit_all = get_next_active_levels(debug_only, { select_all: true });
-  t.true(are_all_levels_active(explicit_all));
+  assert.equal(are_all_levels_active(explicit_all), true);
 });
 
-test('debug filter isolates unlevelled events without affecting canonical rows', (t) => {
+test('debug filter isolates unlevelled events without affecting canonical rows', () => {
   const entries = [
     { event_key: 'sync:error', event: {} },
     { event_key: 'domain:event', event: {} },
     { event_key: 'notification:info', event: {} },
   ];
 
-  t.true(is_debug_entry(entries[1]));
-  t.false(is_debug_entry(entries[0]));
+  assert.equal(is_debug_entry(entries[1]), true);
+  assert.equal(is_debug_entry(entries[0]), false);
 
-  t.deepEqual(
+  assert.deepEqual(
     get_filtered_entries(entries, {
       active_levels: new Set([debug_levels_filter_key]),
     }),
@@ -98,17 +99,17 @@ test('debug filter isolates unlevelled events without affecting canonical rows',
   );
 });
 
-test('get_filtered_entries keeps all events visible when All is active', (t) => {
+test('get_filtered_entries keeps all events visible when All is active', () => {
   const entries = [
     { event_key: 'sync:error', event: {} },
     { event_key: 'domain:event', event: {} },
     { event_key: 'notification:info', event: {} },
   ];
 
-  t.deepEqual(get_filtered_entries(entries), entries);
+  assert.deepEqual(get_filtered_entries(entries), entries);
 });
 
-test('get_filtered_entries and get_level_counts use derived levels plus debug counts', (t) => {
+test('get_filtered_entries and get_level_counts use derived levels plus debug counts', () => {
   const entries = [
     { event_key: 'sync:error', event: {} },
     { event_key: 'notification:info', event: {} },
@@ -116,14 +117,14 @@ test('get_filtered_entries and get_level_counts use derived levels plus debug co
     { event_key: 'domain:event', event: { level: 'unknown' } },
   ];
 
-  t.deepEqual(
+  assert.deepEqual(
     get_filtered_entries(entries, {
       active_levels: new Set(['error', 'attention', debug_levels_filter_key]),
     }).map((entry) => get_entry_level(entry)),
     ['error', 'attention', null],
   );
 
-  t.deepEqual(get_level_counts(entries), {
+  assert.deepEqual(get_level_counts(entries), {
     milestone: 0,
     attention: 1,
     error: 1,
@@ -133,7 +134,7 @@ test('get_filtered_entries and get_level_counts use derived levels plus debug co
   });
 });
 
-test('get_entry_payload_text safely renders circular runtime payloads', (t) => {
+test('get_entry_payload_text safely renders circular runtime payloads', () => {
   class Window {}
 
   const runtime_window = new Window();
@@ -148,7 +149,7 @@ test('get_entry_payload_text safely renders circular runtime payloads', (t) => {
   const circular_payload = { status: 'ready' };
   circular_payload.self = circular_payload;
 
-  t.is(get_entry_payload_text({
+  assert.equal(get_entry_payload_text({
     event: {
       note_thread: new NoteThread(),
       runtime_window,
@@ -164,10 +165,10 @@ test('get_entry_payload_text safely renders circular runtime payloads', (t) => {
     '  processed_count: 2n',
   ].join('\n'));
 
-  t.is(get_entry_payload_text({ event: runtime_window }), '  event: [Window]');
+  assert.equal(get_entry_payload_text({ event: runtime_window }), '  event: [Window]');
 });
 
-test('get_entry_payload_text contains property serialization failures', (t) => {
+test('get_entry_payload_text contains property serialization failures', () => {
   const broken_payload = {};
   Object.defineProperty(broken_payload, 'value', {
     enumerable: true,
@@ -176,13 +177,13 @@ test('get_entry_payload_text contains property serialization failures', (t) => {
     },
   });
 
-  t.is(get_entry_payload_text({
+  assert.equal(get_entry_payload_text({
     event: { broken_payload },
   }), '  broken_payload: [Unserializable Object]');
 });
 
 
-test('get_entry_payload_text limits nested payload depth', (t) => {
+test('get_entry_payload_text limits nested payload depth', () => {
   const deep_payload = {
     level_1: {
       level_2: {
@@ -191,7 +192,7 @@ test('get_entry_payload_text limits nested payload depth', (t) => {
     },
   };
 
-  t.is(get_entry_payload_text({
+  assert.equal(get_entry_payload_text({
     event: { deep_payload },
   }, {
     max_depth: 2,
@@ -202,7 +203,7 @@ test('get_entry_payload_text limits nested payload depth', (t) => {
   ].join('\n'));
 });
 
-test('get_entry_payload_text caps output while bounding property traversal', (t) => {
+test('get_entry_payload_text caps output while bounding property traversal', () => {
   const wide_payload = {};
   let payload_reads = 0;
   let later_reads = 0;
@@ -231,14 +232,14 @@ test('get_entry_payload_text caps output while bounding property traversal', (t)
     max_output_length,
   });
 
-  t.true(payload_text.length <= max_output_length);
-  t.true(payload_text.includes('[Truncated]'));
-  t.true(payload_reads < 10);
-  t.is(later_reads, 0);
-  t.false(payload_text.includes('field_999'));
+  assert.equal(payload_text.length <= max_output_length, true);
+  assert.equal(payload_text.includes('[Truncated]'), true);
+  assert.equal(payload_reads < 10, true);
+  assert.equal(later_reads, 0);
+  assert.equal(payload_text.includes('field_999'), false);
 });
 
-test('get_entry_payload_text truncates a single oversized string within the entry cap', (t) => {
+test('get_entry_payload_text truncates a single oversized string within the entry cap', () => {
   const max_output_length = 120;
   const payload_text = get_entry_payload_text({
     event: {
@@ -248,30 +249,30 @@ test('get_entry_payload_text truncates a single oversized string within the entr
     max_output_length,
   });
 
-  t.true(payload_text.length <= max_output_length);
-  t.true(payload_text.includes('[Truncated]'));
-  t.true(payload_text.startsWith('  details_payload: '));
+  assert.equal(payload_text.length <= max_output_length, true);
+  assert.equal(payload_text.includes('[Truncated]'), true);
+  assert.equal(payload_text.startsWith('  details_payload: '), true);
 });
 
-test('get_entry_summary_action returns only valid CTA payloads', (t) => {
-  t.deepEqual(get_entry_summary_action({
+test('get_entry_summary_action returns only valid CTA payloads', () => {
+  assert.deepEqual(get_entry_summary_action({
     event: { btn_text: 'View milestones', btn_callback: 'milestones_modal:open' },
   }), {
     btn_text: 'View milestones',
     btn_callback: 'milestones_modal:open',
   });
 
-  t.is(get_entry_summary_action({
+  assert.equal(get_entry_summary_action({
     event: { btn_text: 'View milestones', btn_callback: '' },
   }), null);
 
-  t.is(get_entry_summary_action({
+  assert.equal(get_entry_summary_action({
     event: { btn_text: '', btn_callback: 'milestones_modal:open' },
   }), null);
 });
 
 
-test('queue_live_update_entries stores only unseen entries in oldest-first order', (t) => {
+test('queue_live_update_entries stores only unseen entries in oldest-first order', () => {
   const existing_entries = [
     { event_key: 'old:1', event: { at: 1 } },
     { event_key: 'old:2', event: { at: 2 } },
@@ -286,10 +287,10 @@ test('queue_live_update_entries stores only unseen entries in oldest-first order
     existing_entries,
   });
 
-  t.deepEqual(queued_entries.map((entry) => entry.event_key), ['new:1', 'new:2']);
+  assert.deepEqual(queued_entries.map((entry) => entry.event_key), ['new:1', 'new:2']);
 });
 
-test('queue_live_update_entries skips duplicates and consumes queue in newest-first view order', (t) => {
+test('queue_live_update_entries skips duplicates and consumes queue in newest-first view order', () => {
   const pending_entries = [
     { event_key: 'new:1', event: { at: 3 } },
   ];
@@ -306,9 +307,9 @@ test('queue_live_update_entries skips duplicates and consumes queue in newest-fi
     existing_entries,
   });
 
-  t.deepEqual(queued_entries.map((entry) => entry.event_key), ['new:1', 'new:2']);
+  assert.deepEqual(queued_entries.map((entry) => entry.event_key), ['new:1', 'new:2']);
 
   const consumed_entries = consume_live_update_entries(queued_entries);
-  t.deepEqual(consumed_entries.map((entry) => entry.event_key), ['new:2', 'new:1']);
-  t.deepEqual(queued_entries.map((entry) => entry.event_key), ['new:1', 'new:2']);
+  assert.deepEqual(consumed_entries.map((entry) => entry.event_key), ['new:2', 'new:1']);
+  assert.deepEqual(queued_entries.map((entry) => entry.event_key), ['new:1', 'new:2']);
 });

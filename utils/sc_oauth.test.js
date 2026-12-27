@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import {
   clear_smart_plugins_tokens,
   get_smart_plugins_token,
@@ -74,27 +75,27 @@ const LEGACY_ACCESS_ID = 'oauth_test_vault_smart_plugins_oauth_token';
 const LEGACY_REFRESH_ID = 'oauth_test_vault_smart_plugins_oauth_refresh';
 
 const original_local_storage = globalThis.localStorage;
-test.afterEach.always(() => {
+test.afterEach(() => {
   globalThis.localStorage = original_local_storage;
 });
 
-test.serial('get_smart_plugins_token uses the fixed readable credential ID', (t) => {
+test('get_smart_plugins_token uses the fixed readable credential ID', () => {
   const smart_secrets = create_smart_secrets({
     [ACCESS_ID]: 'secure-access',
   });
 
-  t.is(
+  assert.equal(
     get_smart_plugins_token(create_env(smart_secrets, 'First Vault')),
     'secure-access',
   );
-  t.is(
+  assert.equal(
     get_smart_plugins_token(create_env(smart_secrets, 'Renamed Vault')),
     'secure-access',
   );
-  t.deepEqual(smart_secrets.read_ids, [ACCESS_ID, ACCESS_ID]);
+  assert.deepEqual(smart_secrets.read_ids, [ACCESS_ID, ACCESS_ID]);
 });
 
-test.serial('temporary SecretStorage IDs migrate to fixed IDs', (t) => {
+test('temporary SecretStorage IDs migrate to fixed IDs', () => {
   globalThis.localStorage = create_local_storage();
   const smart_secrets = create_smart_secrets({
     [TEMPORARY_ACCESS_ID]: 'temporary-access',
@@ -104,13 +105,13 @@ test.serial('temporary SecretStorage IDs migrate to fixed IDs', (t) => {
 
   migrate_legacy_oauth_tokens(env);
 
-  t.is(smart_secrets.data.get(ACCESS_ID), 'temporary-access');
-  t.is(smart_secrets.data.get(REFRESH_ID), 'temporary-refresh');
-  t.false(smart_secrets.data.has(TEMPORARY_ACCESS_ID));
-  t.false(smart_secrets.data.has(TEMPORARY_REFRESH_ID));
+  assert.equal(smart_secrets.data.get(ACCESS_ID), 'temporary-access');
+  assert.equal(smart_secrets.data.get(REFRESH_ID), 'temporary-refresh');
+  assert.equal(smart_secrets.data.has(TEMPORARY_ACCESS_ID), false);
+  assert.equal(smart_secrets.data.has(TEMPORARY_REFRESH_ID), false);
 });
 
-test.serial('legacy localStorage tokens migrate to fixed IDs', (t) => {
+test('legacy localStorage tokens migrate to fixed IDs', () => {
   globalThis.localStorage = create_local_storage({
     [LEGACY_ACCESS_ID]: 'legacy-access',
     [LEGACY_REFRESH_ID]: 'legacy-refresh',
@@ -120,13 +121,13 @@ test.serial('legacy localStorage tokens migrate to fixed IDs', (t) => {
 
   migrate_legacy_oauth_tokens(env);
 
-  t.is(smart_secrets.data.get(ACCESS_ID), 'legacy-access');
-  t.is(smart_secrets.data.get(REFRESH_ID), 'legacy-refresh');
-  t.is(localStorage.getItem(LEGACY_ACCESS_ID), null);
-  t.is(localStorage.getItem(LEGACY_REFRESH_ID), null);
+  assert.equal(smart_secrets.data.get(ACCESS_ID), 'legacy-access');
+  assert.equal(smart_secrets.data.get(REFRESH_ID), 'legacy-refresh');
+  assert.equal(localStorage.getItem(LEGACY_ACCESS_ID), null);
+  assert.equal(localStorage.getItem(LEGACY_REFRESH_ID), null);
 });
 
-test.serial('fixed credentials take precedence over conflicting temporary IDs', (t) => {
+test('fixed credentials take precedence over conflicting temporary IDs', (t) => {
   globalThis.localStorage = create_local_storage();
   const smart_secrets = create_smart_secrets({
     [ACCESS_ID]: 'fixed-access',
@@ -136,19 +137,19 @@ test.serial('fixed credentials take precedence over conflicting temporary IDs', 
   const warnings = [];
   const original_warn = console.warn;
   console.warn = (...args) => warnings.push(args.join(' '));
-  t.teardown(() => {
+  t.after(() => {
     console.warn = original_warn;
   });
 
   migrate_legacy_oauth_tokens(env);
 
-  t.is(smart_secrets.data.get(ACCESS_ID), 'fixed-access');
-  t.is(smart_secrets.data.get(TEMPORARY_ACCESS_ID), 'temporary-access');
-  t.false(warnings.join(' ').includes('fixed-access'));
-  t.false(warnings.join(' ').includes('temporary-access'));
+  assert.equal(smart_secrets.data.get(ACCESS_ID), 'fixed-access');
+  assert.equal(smart_secrets.data.get(TEMPORARY_ACCESS_ID), 'temporary-access');
+  assert.equal(warnings.join(' ').includes('fixed-access'), false);
+  assert.equal(warnings.join(' ').includes('temporary-access'), false);
 });
 
-test.serial('failed temporary-ID migration preserves every source value', (t) => {
+test('failed temporary-ID migration preserves every source value', () => {
   globalThis.localStorage = create_local_storage({
     [LEGACY_ACCESS_ID]: 'legacy-access',
   });
@@ -161,12 +162,12 @@ test.serial('failed temporary-ID migration preserves every source value', (t) =>
 
   migrate_legacy_oauth_tokens(env);
 
-  t.false(smart_secrets.data.has(ACCESS_ID));
-  t.is(smart_secrets.data.get(TEMPORARY_ACCESS_ID), 'temporary-access');
-  t.is(localStorage.getItem(LEGACY_ACCESS_ID), 'legacy-access');
+  assert.equal(smart_secrets.data.has(ACCESS_ID), false);
+  assert.equal(smart_secrets.data.get(TEMPORARY_ACCESS_ID), 'temporary-access');
+  assert.equal(localStorage.getItem(LEGACY_ACCESS_ID), 'legacy-access');
 });
 
-test.serial('failed legacy write preserves the localStorage token', (t) => {
+test('failed legacy write preserves the localStorage token', () => {
   globalThis.localStorage = create_local_storage({
     [LEGACY_ACCESS_ID]: 'legacy-access',
   });
@@ -177,11 +178,11 @@ test.serial('failed legacy write preserves the localStorage token', (t) => {
 
   migrate_legacy_oauth_tokens(env);
 
-  t.is(localStorage.getItem(LEGACY_ACCESS_ID), 'legacy-access');
-  t.false(smart_secrets.data.has(ACCESS_ID));
+  assert.equal(localStorage.getItem(LEGACY_ACCESS_ID), 'legacy-access');
+  assert.equal(smart_secrets.data.has(ACCESS_ID), false);
 });
 
-test.serial('failed secure readback preserves the localStorage token', (t) => {
+test('failed secure readback preserves the localStorage token', () => {
   globalThis.localStorage = create_local_storage({
     [LEGACY_ACCESS_ID]: 'legacy-access',
   });
@@ -192,10 +193,10 @@ test.serial('failed secure readback preserves the localStorage token', (t) => {
 
   migrate_legacy_oauth_tokens(env);
 
-  t.is(localStorage.getItem(LEGACY_ACCESS_ID), 'legacy-access');
+  assert.equal(localStorage.getItem(LEGACY_ACCESS_ID), 'legacy-access');
 });
 
-test.serial('conflicting legacy tokens preserve both values without logging them', (t) => {
+test('conflicting legacy tokens preserve both values without logging them', (t) => {
   globalThis.localStorage = create_local_storage({
     [LEGACY_ACCESS_ID]: 'legacy-access',
   });
@@ -206,19 +207,19 @@ test.serial('conflicting legacy tokens preserve both values without logging them
   const warnings = [];
   const original_warn = console.warn;
   console.warn = (...args) => warnings.push(args.join(' '));
-  t.teardown(() => {
+  t.after(() => {
     console.warn = original_warn;
   });
 
   migrate_legacy_oauth_tokens(env);
 
-  t.is(localStorage.getItem(LEGACY_ACCESS_ID), 'legacy-access');
-  t.is(smart_secrets.data.get(ACCESS_ID), 'secure-access');
-  t.false(warnings.join(' ').includes('legacy-access'));
-  t.false(warnings.join(' ').includes('secure-access'));
+  assert.equal(localStorage.getItem(LEGACY_ACCESS_ID), 'legacy-access');
+  assert.equal(smart_secrets.data.get(ACCESS_ID), 'secure-access');
+  assert.equal(warnings.join(' ').includes('legacy-access'), false);
+  assert.equal(warnings.join(' ').includes('secure-access'), false);
 });
 
-test.serial('logout deletes fixed, temporary, and localStorage tokens', (t) => {
+test('logout deletes fixed, temporary, and localStorage tokens', () => {
   globalThis.localStorage = create_local_storage({
     [LEGACY_ACCESS_ID]: 'legacy-access',
     [LEGACY_REFRESH_ID]: 'legacy-refresh',
@@ -233,10 +234,10 @@ test.serial('logout deletes fixed, temporary, and localStorage tokens', (t) => {
 
   clear_smart_plugins_tokens(env);
 
-  t.false(smart_secrets.data.has(ACCESS_ID));
-  t.false(smart_secrets.data.has(REFRESH_ID));
-  t.false(smart_secrets.data.has(TEMPORARY_ACCESS_ID));
-  t.false(smart_secrets.data.has(TEMPORARY_REFRESH_ID));
-  t.is(localStorage.getItem(LEGACY_ACCESS_ID), null);
-  t.is(localStorage.getItem(LEGACY_REFRESH_ID), null);
+  assert.equal(smart_secrets.data.has(ACCESS_ID), false);
+  assert.equal(smart_secrets.data.has(REFRESH_ID), false);
+  assert.equal(smart_secrets.data.has(TEMPORARY_ACCESS_ID), false);
+  assert.equal(smart_secrets.data.has(TEMPORARY_REFRESH_ID), false);
+  assert.equal(localStorage.getItem(LEGACY_ACCESS_ID), null);
+  assert.equal(localStorage.getItem(LEGACY_REFRESH_ID), null);
 });

@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { Embeddings } from './embeddings.js';
 
 const TEST_VECTOR_FILE = 'test-vectors';
@@ -77,7 +78,7 @@ function create_collection(entries) {
   };
 }
 
-test('top_k uses active Float32Array vectors without reading item vec or applying filters', (t) => {
+test('top_k uses active Float32Array vectors without reading item vec or applying filters', () => {
   const fixture = create_collection([
     { key: 'best', vec: [1, 0] },
     { key: 'middle', vec: [0.8, 0.6] },
@@ -91,17 +92,17 @@ test('top_k uses active Float32Array vectors without reading item vec or applyin
     k: 2,
   });
 
-  t.deepEqual(
+  assert.deepEqual(
     results.map((result) => result.item.key),
     ['best', 'middle'],
   );
-  t.true(Math.abs(results[0].score - 1) < 1e-6);
-  t.true(Math.abs(results[1].score - 0.8) < 1e-6);
-  t.is(fixture.get_candidate_vec_reads(), 0);
-  t.is(fixture.get_filter_calls(), 0);
+  assert.equal(Math.abs(results[0].score - 1) < 1e-6, true);
+  assert.equal(Math.abs(results[1].score - 0.8) < 1e-6, true);
+  assert.equal(fixture.get_candidate_vec_reads(), 0);
+  assert.equal(fixture.get_filter_calls(), 0);
 });
 
-test('top_k returns every valid vector when k exceeds the available population', (t) => {
+test('top_k returns every valid vector when k exceeds the available population', () => {
   const fixture = create_collection([
     { key: 'best', vec: [1, 0] },
     { key: 'middle', vec: [0.8, 0.6] },
@@ -113,47 +114,45 @@ test('top_k returns every valid vector when k exceeds the available population',
     k: 10,
   });
 
-  t.deepEqual(
+  assert.deepEqual(
     results.map((result) => result.item.key),
     ['best', 'middle'],
   );
 });
 
-test('top_k rejects vectors with different dimensions', (t) => {
+test('top_k rejects vectors with different dimensions', () => {
   const fixture = create_collection([
     { key: 'best', vec: [1, 0] },
   ]);
 
-  const error = t.throws(() => {
+  assert.throws(() => {
     fixture.collection.embeddings.top_k({
       vec: new Float32Array([1, 0, 0]),
       k: 1,
     });
-  });
-
-  t.is(error.message, 'Vectors must have the same length');
+  }, { message: 'Vectors must have the same length' });
 });
 
-test('top_k returns no results for a non-positive or non-integer k', (t) => {
+test('top_k returns no results for a non-positive or non-integer k', () => {
   const fixture = create_collection([
     { key: 'best', vec: [1, 0] },
   ]);
   const vec = new Float32Array([1, 0]);
 
-  t.deepEqual(fixture.collection.embeddings.top_k({ vec, k: 0 }), []);
-  t.deepEqual(fixture.collection.embeddings.top_k({ vec, k: 1.5 }), []);
+  assert.deepEqual(fixture.collection.embeddings.top_k({ vec, k: 0 }), []);
+  assert.deepEqual(fixture.collection.embeddings.top_k({ vec, k: 1.5 }), []);
 });
 
-test('top_k returns no results for a missing query or empty vector store', (t) => {
+test('top_k returns no results for a missing query or empty vector store', () => {
   const populated = create_collection([{ key: 'best', vec: [1, 0] }]);
   const empty = create_collection([]);
 
-  t.deepEqual(populated.collection.embeddings.top_k(), []);
-  t.deepEqual(populated.collection.embeddings.top_k({ vec: [], k: 1 }), []);
-  t.deepEqual(empty.collection.embeddings.top_k({ vec: [1, 0], k: 1 }), []);
+  assert.deepEqual(populated.collection.embeddings.top_k(), []);
+  assert.deepEqual(populated.collection.embeddings.top_k({ vec: [], k: 1 }), []);
+  assert.deepEqual(empty.collection.embeddings.top_k({ vec: [1, 0], k: 1 }), []);
 });
 
-test('top_k ignores other vector files and non-finite scores but retains zero and negative scores', (t) => {
+test('top_k ignores other vector files and non-finite scores but retains zero and negative scores', () => {
   const fixture = create_collection([
     { key: 'other-file', vec: [1, 0], file: 'other-vectors' },
     { key: 'non-finite', vec: [NaN, 0] },
@@ -163,15 +162,15 @@ test('top_k ignores other vector files and non-finite scores but retains zero an
 
   const results = fixture.collection.embeddings.top_k({ vec: [1, 0], k: 4 });
 
-  t.deepEqual(results.map(({ item, score }) => [item.key, score]), [
+  assert.deepEqual(results.map(({ item, score }) => [item.key, score]), [
     ['zero', 0],
     ['negative', -1],
   ]);
-  t.is(fixture.get_candidate_vec_reads(), 0);
-  t.is(fixture.get_filter_calls(), 0);
+  assert.equal(fixture.get_candidate_vec_reads(), 0);
+  assert.equal(fixture.get_filter_calls(), 0);
 });
 
-test('top_k rejects invalid refs and capacity rows beyond the active value count', (t) => {
+test('top_k rejects invalid refs and capacity rows beyond the active value count', () => {
   const fixture = create_collection([
     { key: 'valid', vec: [1, 0] },
     { key: 'outside', vec: [1, 0] },
@@ -191,17 +190,17 @@ test('top_k rejects invalid refs and capacity rows beyond the active value count
     return ref;
   };
 
-  t.deepEqual(
+  assert.deepEqual(
     embeddings.top_k({ vec: [1, 0], k: 5 }).map(({ item }) => item.key),
     ['valid'],
   );
 });
 
-test('for_collection returns an Embeddings instance with top_k', (t) => {
+test('for_collection returns an Embeddings instance with top_k', () => {
   const fixture = create_collection([]);
   const embeddings = new Embeddings(fixture.collection.env).for_collection(fixture.collection);
 
-  t.true(embeddings instanceof Embeddings);
-  t.is(embeddings.collection, fixture.collection);
-  t.is(typeof embeddings.top_k, 'function');
+  assert.equal(embeddings instanceof Embeddings, true);
+  assert.equal(embeddings.collection, fixture.collection);
+  assert.equal(typeof embeddings.top_k, 'function');
 });

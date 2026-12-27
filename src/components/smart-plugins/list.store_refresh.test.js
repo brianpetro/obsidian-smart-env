@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import * as catalog from '../../utils/smart_plugins_catalog.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -133,7 +134,7 @@ function load_component(params = {}) {
   return context.module.exports;
 }
 
-test('Store refresh events rerender without refreshing manifests', async (t) => {
+test('Store refresh events rerender without refreshing manifests', async () => {
   const fetch_calls = [];
   let rows = 0;
   const load_manifest_calls = [];
@@ -206,22 +207,22 @@ test('Store refresh events rerender without refreshing manifests', async (t) => 
   const store_container = create_store_container();
   await post_process.call(smart_view, env, store_container, {});
 
-  t.is(fetch_calls.length, 1);
-  t.true(rows > 0);
+  assert.equal(fetch_calls.length, 1);
+  assert.equal(rows > 0, true);
   const initial_rows = rows;
-  t.is(load_manifest_calls.length, 0);
-  t.truthy(handlers.get('smart_plugins:store_refresh'));
-  t.truthy(handlers.get('pro_plugins:refresh'));
+  assert.equal(load_manifest_calls.length, 0);
+  assert.ok(handlers.get('smart_plugins:store_refresh'));
+  assert.ok(handlers.get('pro_plugins:refresh'));
 
   await handlers.get('smart_plugins:store_refresh')();
   await handlers.get('pro_plugins:refresh')();
 
-  t.is(fetch_calls.length, 3);
-  t.is(rows, initial_rows * 3);
-  t.is(load_manifest_calls.length, 0);
+  assert.equal(fetch_calls.length, 3);
+  assert.equal(rows, initial_rows * 3);
+  assert.equal(load_manifest_calls.length, 0);
 
   const click_listeners = store_container.get_event_listeners('click');
-  t.is(click_listeners.length, 1);
+  assert.equal(click_listeners.length, 1);
 
   const pro_badge = {
     closest(selector) {
@@ -236,7 +237,7 @@ test('Store refresh events rerender without refreshing manifests', async (t) => 
   };
   click_listeners[0]({ target: pro_badge });
 
-  t.deepEqual(open_calls, [{
+  assert.deepEqual(open_calls, [{
     url: 'https://smartconnections.app/pro-plugins/?utm_source=plugin-store-smart-context',
     target: '_external',
   }]);
@@ -249,7 +250,7 @@ for (const [name, token, status, sub_exp] of [
   ['expired subscriber', 'expired-token', 200, 1],
   ['invalid session', 'invalid-token', 401, null],
 ]) {
-  test(`Store renders onboarding without referral components for ${name}`, async (t) => {
+  test(`Store renders onboarding without referral components for ${name}`, async () => {
     const fetch_calls = [];
     const component_calls = [];
     const app = {
@@ -264,7 +265,7 @@ for (const [name, token, status, sub_exp] of [
       smart_components: {
         async render_component(component_key, scope, params) {
           component_calls.push({ component_key, params });
-          t.true(['smart_plugins_login', 'smart_plugins_onboarding', 'smart_plugins_list_item'].includes(component_key));
+          assert.equal(['smart_plugins_login', 'smart_plugins_onboarding', 'smart_plugins_list_item'].includes(component_key), true);
           if (component_key === 'smart_plugins_list_item') return null;
           return create_element();
         },
@@ -293,14 +294,14 @@ for (const [name, token, status, sub_exp] of [
     const container = create_store_container();
     await post_process.call(view, env, container);
 
-    t.deepEqual(fetch_calls, status === 401 ? [token, ''] : [token]);
+    assert.deepEqual(fetch_calls, status === 401 ? [token, ''] : [token]);
     const onboarding_calls = component_calls.filter((call) => call.component_key === 'smart_plugins_onboarding');
-    t.is(onboarding_calls.length, 1);
-    t.is(onboarding_calls[0].params.token, undefined);
-    t.is(onboarding_calls[0].params.sub_exp, undefined);
-    t.is(container.querySelector('.smart-plugins-onboarding').children.length, 1);
+    assert.equal(onboarding_calls.length, 1);
+    assert.equal(onboarding_calls[0].params.token, undefined);
+    assert.equal(onboarding_calls[0].params.sub_exp, undefined);
+    assert.equal(container.querySelector('.smart-plugins-onboarding').children.length, 1);
     const login_calls = component_calls.filter((call) => call.component_key === 'smart_plugins_login');
-    t.is(login_calls.at(-1).params.auth_state, status === 401 ? 'invalid' : token ? 'signed_in' : 'signed_out');
+    assert.equal(login_calls.at(-1).params.auth_state, status === 401 ? 'invalid' : token ? 'signed_in' : 'signed_out');
   });
 }
 
@@ -313,7 +314,7 @@ function load_row(MarkdownRenderer) {
   );
 }
 
-test('Classic rows keep the installed build, the lock and the settings action on the correct track', (t) => {
+test('Classic rows keep the installed build, the lock and the settings action on the correct track', () => {
   const { PluginListItem, get_benefit_item } = load_component();
   const { build_html, render_controls } = load_row();
   const view = { create_doc_fragment(html) {
@@ -336,35 +337,35 @@ test('Classic rows keep the installed build, the lock and the settings action on
   const controls = item => render_controls.call(view, item, { item_type: item.computed_state.row.item_type }, item.computed_state).html;
   const core = item_for('core', true, '4.7.2');
   const html = build_html(core, { pro_benefit: 'Filter by folder with Pro' });
-  t.is((html.match(/pro-plugins-list-item/g) || []).length, 1);
-  t.is((html.match(/smart-plugins-installed/g) || []).length, 1);
-  t.true(html.indexOf('v4.7.2') < html.indexOf('smart-plugins-installed'));
-  t.true(html.indexOf('smart-plugins-installed') < html.indexOf('v4.8.4'));
-  t.true(html.includes('data-icon-name="lock"'));
-  t.true(html.includes('Filter by folder with Pro'));
-  t.true(controls(core).includes('data-action="open_settings"'));
-  t.false(controls(core).includes('Open settings'));
-  t.false(controls(core).includes('data-action="install"'));
-  t.is(get_benefit_item([core], {}), core);
-  t.falsy(get_benefit_item([core], {}, 'smart-context'));
-  t.falsy(get_benefit_item([core], { rejected: true }));
-  t.falsy(get_benefit_item([core], { sub_exp: Date.now() + 10000 }));
+  assert.equal((html.match(/pro-plugins-list-item/g) || []).length, 1);
+  assert.equal((html.match(/smart-plugins-installed/g) || []).length, 1);
+  assert.equal(html.indexOf('v4.7.2') < html.indexOf('smart-plugins-installed'), true);
+  assert.equal(html.indexOf('smart-plugins-installed') < html.indexOf('v4.8.4'), true);
+  assert.equal(html.includes('data-icon-name="lock"'), true);
+  assert.equal(html.includes('Filter by folder with Pro'), true);
+  assert.equal(controls(core).includes('data-action="open_settings"'), true);
+  assert.equal(controls(core).includes('Open settings'), false);
+  assert.equal(controls(core).includes('data-action="install"'), false);
+  assert.equal(get_benefit_item([core], {}), core);
+  assert.ok(!get_benefit_item([core], {}, 'smart-context'));
+  assert.ok(!get_benefit_item([core], { rejected: true }));
+  assert.ok(!get_benefit_item([core], { sub_exp: Date.now() + 10000 }));
 
   const disabled = item_for('core', false, '4.7.2');
   const outdated = item_for('core', true, '4.7.1');
   const pro = item_for('pro', true, '4.8.4');
   const paid = item_for('core', true, '4.7.2', true);
-  for (const item of [disabled, outdated, pro, paid]) t.falsy(get_benefit_item([item], {}));
-  t.true(controls(disabled).includes('Disabled'));
-  t.true(build_html(disabled).includes('smart-plugins-installed'));
-  t.true(build_html(outdated).includes('v4.7.1'));
-  t.true(controls(outdated).includes('Update to v4.7.2'));
-  t.true(controls(paid).includes('data-item-type="pro" data-action="install"'));
-  t.true(controls(paid).includes('Replace Core with Pro'));
-  t.true(build_html(pro).includes('smart-plugins-included'));
-  t.false(build_html(pro).includes('v4.7.2'));
-  t.false(build_html(pro).includes('data-icon-name="lock"'));
-  t.is((controls(pro).match(/data-control-type="toggle"/g) || []).length, 1);
+  for (const item of [disabled, outdated, pro, paid]) assert.ok(!get_benefit_item([item], {}));
+  assert.equal(controls(disabled).includes('Disabled'), true);
+  assert.equal(build_html(disabled).includes('smart-plugins-installed'), true);
+  assert.equal(build_html(outdated).includes('v4.7.1'), true);
+  assert.equal(controls(outdated).includes('Update to v4.7.2'), true);
+  assert.equal(controls(paid).includes('data-item-type="pro" data-action="install"'), true);
+  assert.equal(controls(paid).includes('Replace Core with Pro'), true);
+  assert.equal(build_html(pro).includes('smart-plugins-included'), true);
+  assert.equal(build_html(pro).includes('v4.7.2'), false);
+  assert.equal(build_html(pro).includes('data-icon-name="lock"'), false);
+  assert.equal((controls(pro).match(/data-control-type="toggle"/g) || []).length, 1);
 });
 
 function render_store({ markdown, fetch, reconcile, signal, onboarding, active }) {
@@ -420,7 +421,7 @@ function render_store({ markdown, fetch, reconcile, signal, onboarding, active }
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-test('Store publishes controls and later rows while descriptions and onboarding are pending', async t => {
+test('Store publishes controls and later rows while descriptions and onboarding are pending', async () => {
   const held = Promise.withResolvers();
   const onboarding = Promise.withResolvers();
   const install = Promise.withResolvers();
@@ -434,23 +435,23 @@ test('Store publishes controls and later rows while descriptions and onboarding 
     reconcile: () => install.promise,
   });
   await tick();
-  t.is(store.rows().length, 0);
+  assert.equal(store.rows().length, 0);
   install.resolve(false);
   await tick();
-  t.true(store.rows().length > 1);
+  assert.equal(store.rows().length > 1, true);
   const first = store.rows()[0];
-  t.is(first.querySelector('.smart-plugins-item-title').get_event_listeners('click').length, 1);
-  t.true(first.querySelector('.setting-item-control').children[0].html.includes('data-action="install"'));
-  t.true(descriptions.length > 1);
+  assert.equal(first.querySelector('.smart-plugins-item-title').get_event_listeners('click').length, 1);
+  assert.equal(first.querySelector('.setting-item-control').children[0].html.includes('data-action="install"'), true);
+  assert.equal(descriptions.length > 1, true);
   held.reject(Error('Markdown unavailable'));
   onboarding.resolve(create_element());
   await store.ready;
   await tick();
-  t.is(store.rows()[0], first);
-  t.is(descriptions[0].el.textContent, descriptions[0].text);
+  assert.equal(store.rows()[0], first);
+  assert.equal(descriptions[0].el.textContent, descriptions[0].text);
 });
 
-test('a rejected account warning keeps its text, invalid login and guest catalog', async t => {
+test('a rejected account warning keeps its text, invalid login and guest catalog', async () => {
   const tokens = [];
   const store = render_store({
     async fetch(token) {
@@ -462,15 +463,15 @@ test('a rejected account warning keeps its text, invalid login and guest catalog
     },
   });
   await store.ready;
-  t.deepEqual(tokens, ['test-token', '']);
-  t.deepEqual(store.login, ['checking', 'invalid']);
-  t.true(store.rows().length > 1);
-  t.is(store.message.attributes['data-callout'], 'warning');
-  t.true(store.message.querySelector('.callout-content').textContent.includes('Log out and log in again.'));
+  assert.deepEqual(tokens, ['test-token', '']);
+  assert.deepEqual(store.login, ['checking', 'invalid']);
+  assert.equal(store.rows().length > 1, true);
+  assert.equal(store.message.attributes['data-callout'], 'warning');
+  assert.equal(store.message.querySelector('.callout-content').textContent.includes('Log out and log in again.'), true);
 });
 
 for (const change of ['refresh', 'close']) {
-  test('late Store Markdown cannot commit after ' + change, async t => {
+  test('late Store Markdown cannot commit after ' + change, async () => {
     const held = Promise.withResolvers();
     const controller = new AbortController();
     let request = 0;
@@ -483,7 +484,7 @@ for (const change of ['refresh', 'close']) {
       },
     });
     await tick();
-    t.true(store.rows().length > 1);
+    assert.equal(store.rows().length > 1, true);
     const message = store.message.querySelector('.callout-content');
     if (change === 'refresh') await store.refresh();
     else controller.abort();
@@ -491,13 +492,13 @@ for (const change of ['refresh', 'close']) {
     held.resolve();
     await store.ready;
     await tick();
-    t.is(store.rows()[0], row);
-    if (change === 'refresh') t.is(message.children[0].textContent, 'New message');
-    else t.is(message.children.length, 0);
+    assert.equal(store.rows()[0], row);
+    if (change === 'refresh') assert.equal(message.children[0].textContent, 'New message');
+    else assert.equal(message.children.length, 0);
   });
 }
 
-test('registered plugins keep their settings action and description links while the index is deferred', async t => {
+test('registered plugins keep their settings action and description links while the index is deferred', async () => {
   const active = { manifest: { id: 'smart-connections', name: 'Smart Connections', version: '1.0.0' } };
   const link = Object.assign(create_element(), { href: 'https://example.org/help' });
   const held = Promise.withResolvers();
@@ -514,12 +515,12 @@ test('registered plugins keep their settings action and description links while 
   await tick();
   const row = store.rows()[0];
   const html = row.querySelector('.setting-item-control').children[0].html;
-  t.true(html.includes('data-action="open_settings"'));
-  t.false(html.includes('data-action="restart_obsidian"'));
+  assert.equal(html.includes('data-action="open_settings"'), true);
+  assert.equal(html.includes('data-action="restart_obsidian"'), false);
   held.resolve();
   await store.ready;
   await tick();
-  t.is(store.rows()[0], row);
-  t.is(link.attributes.target, '_external');
-  t.is(new URL(link.href).searchParams.get('utm_source'), 'plugin_list_description');
+  assert.equal(store.rows()[0], row);
+  assert.equal(link.attributes.target, '_external');
+  assert.equal(new URL(link.href).searchParams.get('utm_source'), 'plugin_list_description');
 });

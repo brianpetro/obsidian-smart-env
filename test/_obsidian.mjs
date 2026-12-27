@@ -30,6 +30,7 @@ export class ItemView {}
 export class Modal {}
 export class Notice {}
 export class Menu {}
+export class SearchComponent {}
 export class SecretComponent {}
 export class TFolder {}
 export class TFile {

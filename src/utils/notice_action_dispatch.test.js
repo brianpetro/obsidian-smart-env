@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 
 import { dispatch_notice_action } from './notice_action_dispatch.js';
 
@@ -28,7 +29,7 @@ function create_env() {
   };
 }
 
-test('dispatch_notice_action prefers explicit button event payloads', (t) => {
+test('dispatch_notice_action prefers explicit button event payloads', () => {
   const env = create_env();
   const source_event = {
     btn_text: 'Open named context',
@@ -46,9 +47,9 @@ test('dispatch_notice_action prefers explicit button event payloads', (t) => {
     source_event,
   });
 
-  t.true(result);
-  t.deepEqual(env.executed, []);
-  t.deepEqual(env.emitted, [{
+  assert.equal(result, true);
+  assert.deepEqual(env.executed, []);
+  assert.deepEqual(env.emitted, [{
     event_key: 'context_selector:open',
     payload: {
       collection_key: 'smart_contexts',
@@ -60,7 +61,7 @@ test('dispatch_notice_action prefers explicit button event payloads', (t) => {
   }]);
 });
 
-test('dispatch_notice_action supports event/event_key aliases used by notification feed actions', (t) => {
+test('dispatch_notice_action supports event/event_key aliases used by notification feed actions', () => {
   const env = create_env();
   const source_event = {
     btn_event_key: 'context_selector:open',
@@ -76,9 +77,9 @@ test('dispatch_notice_action supports event/event_key aliases used by notificati
     event: source_event,
   });
 
-  t.true(result);
-  t.deepEqual(env.executed, []);
-  t.deepEqual(env.emitted, [{
+  assert.equal(result, true);
+  assert.deepEqual(env.executed, []);
+  assert.deepEqual(env.emitted, [{
     event_key: 'context_selector:open',
     payload: {
       collection_key: 'smart_contexts',
@@ -90,7 +91,7 @@ test('dispatch_notice_action supports event/event_key aliases used by notificati
   }]);
 });
 
-test('dispatch_notice_action emits explicit button events even without callback keys', (t) => {
+test('dispatch_notice_action emits explicit button events even without callback keys', () => {
   const env = create_env();
   const source_event = {
     btn_event_key: 'context_selector:open',
@@ -106,9 +107,9 @@ test('dispatch_notice_action emits explicit button events even without callback 
     source_event,
   });
 
-  t.true(result);
-  t.deepEqual(env.executed, []);
-  t.deepEqual(env.emitted, [{
+  assert.equal(result, true);
+  assert.deepEqual(env.executed, []);
+  assert.deepEqual(env.emitted, [{
     event_key: 'context_selector:open',
     payload: {
       collection_key: 'smart_contexts',
@@ -120,7 +121,7 @@ test('dispatch_notice_action emits explicit button events even without callback 
   }]);
 });
 
-test('dispatch_notice_action prefers matching Obsidian command ids', (t) => {
+test('dispatch_notice_action prefers matching Obsidian command ids', () => {
   const env = create_env();
 
   const result = dispatch_notice_action(env, 'known:command', {
@@ -129,12 +130,12 @@ test('dispatch_notice_action prefers matching Obsidian command ids', (t) => {
     source_event: { ok: true },
   });
 
-  t.true(result);
-  t.deepEqual(env.executed, ['known:command']);
-  t.deepEqual(env.emitted, []);
+  assert.equal(result, true);
+  assert.deepEqual(env.executed, ['known:command']);
+  assert.deepEqual(env.emitted, []);
 });
 
-test('dispatch_notice_action falls back to env events when no command exists', (t) => {
+test('dispatch_notice_action falls back to env events when no command exists', () => {
   const env = create_env();
 
   const result = dispatch_notice_action(env, 'modal:open', {
@@ -143,9 +144,9 @@ test('dispatch_notice_action falls back to env events when no command exists', (
     source_event: { ok: true },
   });
 
-  t.true(result);
-  t.deepEqual(env.executed, []);
-  t.deepEqual(env.emitted, [{
+  assert.equal(result, true);
+  assert.deepEqual(env.executed, []);
+  assert.deepEqual(env.emitted, [{
     event_key: 'modal:open',
     payload: {
       event_source: 'test_notice',
@@ -155,12 +156,12 @@ test('dispatch_notice_action falls back to env events when no command exists', (
   }]);
 });
 
-test('dispatch_notice_action fails closed for empty callback keys', (t) => {
+test('dispatch_notice_action fails closed for empty callback keys', () => {
   const env = create_env();
 
-  t.false(dispatch_notice_action(env, '   '));
-  t.false(dispatch_notice_action(env, null));
-  t.deepEqual(env.executed, []);
-  t.deepEqual(env.emitted, []);
+  assert.equal(dispatch_notice_action(env, '   '), false);
+  assert.equal(dispatch_notice_action(env, null), false);
+  assert.deepEqual(env.executed, []);
+  assert.deepEqual(env.emitted, []);
 });
 

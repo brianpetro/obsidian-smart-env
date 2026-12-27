@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { Embeddings } from './embeddings.js';
 import { cos_sim } from 'smart-utils/cos_sim.js';
 
@@ -13,79 +14,73 @@ const vector_cases = [
 ];
 
 for (const entry of vector_cases) {
-  test(`cosine_similarity preserves ${entry.name} vector behavior`, (t) => {
+  test(`cosine_similarity preserves ${entry.name} vector behavior`, () => {
     const embeddings = new Embeddings({});
     const from_item = { vec: entry.from };
     const to_item = { vec: entry.to };
 
-    t.is(embeddings.cosine_similarity(from_item, to_item), entry.expected);
-    t.is(embeddings.cosine_similarity(from_item, to_item), cos_sim(entry.from, entry.to));
+    assert.equal(embeddings.cosine_similarity(from_item, to_item), entry.expected);
+    assert.equal(embeddings.cosine_similarity(from_item, to_item), cos_sim(entry.from, entry.to));
   });
 }
 
-test('cosine_similarity accepts typed arrays and transient targets', (t) => {
+test('cosine_similarity accepts typed arrays and transient targets', () => {
   const embeddings = new Embeddings({});
-  t.is(embeddings.cosine_similarity(
+  assert.equal(embeddings.cosine_similarity(
     { vec: new Float32Array([2, 0]) },
     { vec: new Float64Array([3, 4]) },
   ), 0.6);
 });
 
-test('cosine_similarity reads each vector once', (t) => {
+test('cosine_similarity reads each vector once', () => {
   const embeddings = new Embeddings({});
   let from_reads = 0;
   let to_reads = 0;
   const from_item = { get vec() { from_reads += 1; return [1, 0]; } };
   const to_item = { get vec() { to_reads += 1; return [0, 1]; } };
 
-  t.is(embeddings.cosine_similarity(from_item, to_item), 0);
-  t.is(from_reads, 1);
-  t.is(to_reads, 1);
+  assert.equal(embeddings.cosine_similarity(from_item, to_item), 0);
+  assert.equal(from_reads, 1);
+  assert.equal(to_reads, 1);
 });
 
-test('cosine_similarity reports a missing source before reading the target', (t) => {
+test('cosine_similarity reports a missing source before reading the target', () => {
   const embeddings = new Embeddings({});
   let to_reads = 0;
   const to_item = { get vec() { to_reads += 1; return [1, 0]; } };
   for (const from_item of [undefined, null, {}, { vec: null }, { vec: false }]) {
-    const error = t.throws(() => embeddings.cosine_similarity(from_item, to_item));
-    t.is(error.code, 'MISSING_FROM_VECTOR');
-    t.is(error.message, 'Missing from_item.vec');
+    assert.throws(() => embeddings.cosine_similarity(from_item, to_item), { code: 'MISSING_FROM_VECTOR', message: 'Missing from_item.vec' });
   }
-  t.is(to_reads, 0);
+  assert.equal(to_reads, 0);
 });
 
-test('cosine_similarity reports a missing target with a stable error code', (t) => {
+test('cosine_similarity reports a missing target with a stable error code', () => {
   const embeddings = new Embeddings({});
   for (const to_item of [undefined, null, {}, { vec: null }, { vec: false }]) {
-    const error = t.throws(() => embeddings.cosine_similarity({ vec: [1, 0] }, to_item));
-    t.is(error.code, 'MISSING_TO_VECTOR');
-    t.is(error.message, 'Missing to_item.vec');
+    assert.throws(() => embeddings.cosine_similarity({ vec: [1, 0] }, to_item), { code: 'MISSING_TO_VECTOR', message: 'Missing to_item.vec' });
   }
 });
 
-test('cosine_similarity preserves dimension errors rather than returning an empty score', (t) => {
+test('cosine_similarity preserves dimension errors rather than returning an empty score', () => {
   const embeddings = new Embeddings({});
-  const error = t.throws(() => embeddings.cosine_similarity({ vec: [1, 0] }, { vec: [1] }));
-  t.is(error.message, 'Vectors must have the same length');
-  t.is(error.code, undefined);
+  assert.throws(() => embeddings.cosine_similarity({ vec: [1, 0] }, { vec: [1] }), err => err.message === 'Vectors must have the same length' && err.code === undefined);
 });
 
-test('cosine_similarity preserves non-finite numerical results', (t) => {
+test('cosine_similarity preserves non-finite numerical results', () => {
   const embeddings = new Embeddings({});
-  t.true(Number.isNaN(embeddings.cosine_similarity({ vec: [NaN, 0] }, { vec: [1, 0] })));
-  t.true(Number.isNaN(embeddings.cosine_similarity({ vec: [Infinity, 0] }, { vec: [1, 0] })));
+  assert.equal(Number.isNaN(embeddings.cosine_similarity({ vec: [NaN, 0] }, { vec: [1, 0] })), true);
+  assert.equal(Number.isNaN(embeddings.cosine_similarity({ vec: [Infinity, 0] }, { vec: [1, 0] })), true);
 });
 
-test('cosine_similarity propagates vector getter failures unchanged', (t) => {
+test('cosine_similarity propagates vector getter failures unchanged', () => {
   const embeddings = new Embeddings({});
   const failure = new Error('vector storage unavailable');
   const broken_item = { get vec() { throw failure; } };
-  t.is(t.throws(() => embeddings.cosine_similarity(broken_item, { vec: [1, 0] })), failure);
-  t.is(t.throws(() => embeddings.cosine_similarity({ vec: [1, 0] }, broken_item)), failure);
+  assert.throws(() => embeddings.cosine_similarity(broken_item, { vec: [1, 0] }), err => err === failure);
+  assert.throws(() => embeddings.cosine_similarity({ vec: [1, 0] }, broken_item), err => err === failure);
 });
 
-test('cosine_similarity uses normal stored-item ref validation', (t) => {
+test('cosine_similarity uses normal stored-item ref validation', () => {
   const collection = {
     collection_key: 'smart_sources',
     env: { embedding_models: { default: { data: { model_key: 'test', dims: 2 } } } },
@@ -101,15 +96,14 @@ test('cosine_similarity uses normal stored-item ref validation', (t) => {
     get vec() { return collection.embeddings.get_item_vector(this); },
   };
   embeddings.set_item_vector(from_item, [1, 0]);
-  t.is(embeddings.cosine_similarity(from_item, { vec: [1, 0] }), 1);
+  assert.equal(embeddings.cosine_similarity(from_item, { vec: [1, 0] }), 1);
   from_item.read_hash = 'changed';
-  const error = t.throws(() => embeddings.cosine_similarity(from_item, { vec: [1, 0] }));
-  t.is(error.code, 'MISSING_FROM_VECTOR');
+  assert.throws(() => embeddings.cosine_similarity(from_item, { vec: [1, 0] }), { code: 'MISSING_FROM_VECTOR' });
 });
 
-test('for_collection exposes cosine_similarity on a collection-owned instance', (t) => {
+test('for_collection exposes cosine_similarity on a collection-owned instance', () => {
   const collection = { collection_key: 'smart_sources', env: {} };
   const embeddings = new Embeddings(collection.env).for_collection(collection);
-  t.is(embeddings.collection, collection);
-  t.is(embeddings.cosine_similarity({ vec: [1, 0] }, { vec: [1, 0] }), 1);
+  assert.equal(embeddings.collection, collection);
+  assert.equal(embeddings.cosine_similarity({ vec: [1, 0] }, { vec: [1, 0] }), 1);
 });

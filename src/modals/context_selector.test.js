@@ -1,9 +1,10 @@
 // V1 compatibility test. Dependency:
 // - ./context_selector.js
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { ContextModal } from './context_selector.js';
 
-test('legacy Context Selector discovers top-level scopes from smart_context:suggest placements', (t) => {
+test('legacy Context Selector discovers top-level scopes from smart_context:suggest placements', () => {
   const smart_context = { key: 'Context' };
   const calls = [];
   const modal = {
@@ -36,16 +37,16 @@ test('legacy Context Selector discovers top-level scopes from smart_context:sugg
     surface: 'context_selector',
   });
 
-  t.is(calls[0].menu_key, 'smart_context:suggest');
-  t.is(calls[0].scope, smart_context);
-  t.is(calls[0].params.modal, modal);
-  t.is(calls[0].params.surface, 'context_selector');
-  t.deepEqual(actions.map((action) => action.action_key), [
+  assert.equal(calls[0].menu_key, 'smart_context:suggest');
+  assert.equal(calls[0].scope, smart_context);
+  assert.equal(calls[0].params.modal, modal);
+  assert.equal(calls[0].params.surface, 'context_selector');
+  assert.deepEqual(actions.map((action) => action.action_key), [
     'context_suggest_sources',
   ]);
 });
 
-test('configured defaults do not hide placed scopes, but explicit modal keys do', (t) => {
+test('configured defaults do not hide placed scopes, but explicit modal keys do', () => {
   const configured_action_keys = ['context_suggest_sources'];
   const modal = {
     smart_context: {},
@@ -78,21 +79,21 @@ test('configured defaults do not hide placed scopes, but explicit modal keys do'
     },
   };
 
-  t.deepEqual(
+  assert.deepEqual(
     ContextModal.prototype.get_suggest_actions.call(modal)
       .map((action) => action.action_key),
     ['context_suggest_sources', 'context_suggest_contexts'],
   );
 
   modal.params.default_suggest_action_keys = ['context_suggest_contexts'];
-  t.deepEqual(
+  assert.deepEqual(
     ContextModal.prototype.get_suggest_actions.call(modal)
       .map((action) => action.action_key),
     ['context_suggest_contexts'],
   );
 });
 
-test('legacy source-scope rows keep the existing fuzzy-list shape', async (t) => {
+test('legacy source-scope rows keep the existing fuzzy-list shape', async () => {
   const run_calls = [];
   const modal = {
     env: {
@@ -121,22 +122,22 @@ test('legacy source-scope rows keep the existing fuzzy-list shape', async (t) =>
     },
   ]);
 
-  t.deepEqual(Object.keys(scopes[0]).sort(), [
+  assert.deepEqual(Object.keys(scopes[0]).sort(), [
     'display',
     'key',
     'select_action',
   ]);
-  t.is(scopes[0].display, 'Add sources');
+  assert.equal(scopes[0].display, 'Add sources');
 
   await scopes[0].select_action();
-  t.is(run_calls[0].modal, modal);
-  t.is(
+  assert.equal(run_calls[0].modal, modal);
+  assert.equal(
     run_calls[0].event_source,
     'context_selector.suggest:context_suggest_sources',
   );
 });
 
-test('legacy scope discovery falls back to configured action keys when placements are unavailable', (t) => {
+test('legacy scope discovery falls back to configured action keys when placements are unavailable', () => {
   const modal = {
     default_suggest_action_keys: [
       'context_suggest_sources',
@@ -160,7 +161,7 @@ test('legacy scope discovery falls back to configured action keys when placement
 
   const scopes = ContextModal.prototype.get_suggest_scopes.call(modal);
 
-  t.deepEqual(scopes.map((scope) => scope.key), [
+  assert.deepEqual(scopes.map((scope) => scope.key), [
     'context_suggest_sources',
     'context_suggest_contexts',
   ]);

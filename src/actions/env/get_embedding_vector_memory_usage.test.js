@@ -1,10 +1,11 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import {
   action_scope,
   env_get_embedding_vector_memory_usage,
 } from './get_embedding_vector_memory_usage.js';
 
-test('returns used, allocated, and unused capacity bytes across loaded collection vector files', (t) => {
+test('returns used, allocated, and unused capacity bytes across loaded collection vector files', () => {
   const env = {
     collections: {
       event_logs: 'loaded',
@@ -38,7 +39,7 @@ test('returns used, allocated, and unused capacity bytes across loaded collectio
     },
   };
 
-  t.deepEqual(
+  assert.deepEqual(
     env_get_embedding_vector_memory_usage.call(env),
     {
       used_bytes: 11 * Float32Array.BYTES_PER_ELEMENT,
@@ -48,6 +49,6 @@ test('returns used, allocated, and unused capacity bytes across loaded collectio
   );
 });
 
-test('is scoped to the environment', (t) => {
-  t.deepEqual(action_scope, { type: 'env' });
+test('is scoped to the environment', () => {
+  assert.deepEqual(action_scope, { type: 'env' });
 });

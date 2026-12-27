@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { build_file_tree_string } from 'smart-utils/file_tree.js';
 import {
   template_presets,
@@ -19,11 +20,11 @@ const get_context = (settings = {}) => ({
   settings,
 });
 
-test('template preset options expose the expected presets plus custom', (t) => {
+test('template preset options expose the expected presets plus custom', () => {
   const options = get_template_preset_options();
   const values = options.map((opt) => opt.value);
 
-  t.deepEqual(values, [
+  assert.deepEqual(values, [
     'xml_structured',
     'markdown_headings',
     'json_structured',
@@ -31,7 +32,7 @@ test('template preset options expose the expected presets plus custom', (t) => {
   ]);
 });
 
-test('get_context_templates respects preset defaults without mutating saved text', (t) => {
+test('get_context_templates respects preset defaults without mutating saved text', () => {
   const settings = {
     template_preset: 'markdown_headings',
     template_before: 'custom-before',
@@ -40,13 +41,13 @@ test('get_context_templates respects preset defaults without mutating saved text
 
   const templates = get_context_templates(settings, context_default_settings);
 
-  t.is(templates.template_before, template_presets.markdown_headings.context_template_before);
-  t.is(templates.template_after, template_presets.markdown_headings.context_template_after);
-  t.is(settings.template_before, 'custom-before');
-  t.is(settings.template_after, 'custom-after');
+  assert.equal(templates.template_before, template_presets.markdown_headings.context_template_before);
+  assert.equal(templates.template_after, template_presets.markdown_headings.context_template_after);
+  assert.equal(settings.template_before, 'custom-before');
+  assert.equal(settings.template_after, 'custom-after');
 });
 
-test('get_context_templates uses custom templates when preset is custom', (t) => {
+test('get_context_templates uses custom templates when preset is custom', () => {
   const settings = {
     template_preset: 'custom',
     template_before: 'my-before',
@@ -55,13 +56,13 @@ test('get_context_templates uses custom templates when preset is custom', (t) =>
 
   const templates = get_context_templates(settings, context_default_settings);
 
-  t.deepEqual(templates, {
+  assert.deepEqual(templates, {
     template_before: 'my-before',
     template_after: 'my-after',
   });
 });
 
-test('get_context_templates allows empty custom templates', (t) => {
+test('get_context_templates allows empty custom templates', () => {
   const settings = {
     template_preset: 'custom',
     template_before: '',
@@ -70,19 +71,19 @@ test('get_context_templates allows empty custom templates', (t) => {
 
   const templates = get_context_templates(settings, context_default_settings);
 
-  t.deepEqual(templates, { template_before: '', template_after: '' });
+  assert.deepEqual(templates, { template_before: '', template_after: '' });
 });
 
-test('get_item_templates uses preset defaults and falls back to custom when requested', (t) => {
+test('get_item_templates uses preset defaults and falls back to custom when requested', () => {
   const preset_templates = get_item_templates({ template_preset: 'xml_structured' }, item_default_settings);
-  t.is(preset_templates.template_before, template_presets.xml_structured.item_template_before);
-  t.is(preset_templates.template_after, template_presets.xml_structured.item_template_after);
+  assert.equal(preset_templates.template_before, template_presets.xml_structured.item_template_before);
+  assert.equal(preset_templates.template_after, template_presets.xml_structured.item_template_after);
 
   const custom_templates = get_item_templates({ template_preset: 'custom', template_before: 'x', template_after: 'y' }, item_default_settings);
-  t.deepEqual(custom_templates, { label: 'Custom (PRO)', template_before: 'x', template_after: 'y' });
+  assert.deepEqual(custom_templates, { label: 'Custom (PRO)', template_before: 'x', template_after: 'y' });
 });
 
-test('context merge_template swaps in preset templates at runtime', async (t) => {
+test('context merge_template swaps in preset templates at runtime', async () => {
   const settings = { template_preset: 'markdown_headings' };
   const context_items = [
     { key: 'Area/Note.md' },
@@ -97,13 +98,13 @@ test('context merge_template swaps in preset templates at runtime', async (t) =>
 
   const tree = build_file_tree_string(context_items.map((c) => c.key));
 
-  t.true(merged.startsWith(`${tree}\n`));
-  t.true(merged.includes('CONTENT'));
-  t.true(merged.trimEnd().endsWith('CONTENT'));
+  assert.equal(merged.startsWith(`${tree}\n`), true);
+  assert.equal(merged.includes('CONTENT'), true);
+  assert.equal(merged.trimEnd().endsWith('CONTENT'), true);
 });
 
 
-test('item merge_template uses Smart Context item settings when available', async (t) => {
+test('item merge_template uses Smart Context item settings when available', async () => {
   const merged = await merge_item_template.call({
     key: 'Area/Note.md',
     data: { d: 0 },
@@ -124,9 +125,9 @@ test('item merge_template uses Smart Context item settings when available', asyn
     },
   }, 'CONTENT');
 
-  t.true(merged.includes('INSTANCE-BEFORE Area/Note.md'));
-  t.true(merged.includes('CONTENT'));
-  t.true(merged.includes('INSTANCE-AFTER'));
-  t.false(merged.includes('GLOBAL-BEFORE'));
-  t.false(merged.includes('GLOBAL-AFTER'));
+  assert.equal(merged.includes('INSTANCE-BEFORE Area/Note.md'), true);
+  assert.equal(merged.includes('CONTENT'), true);
+  assert.equal(merged.includes('INSTANCE-AFTER'), true);
+  assert.equal(merged.includes('GLOBAL-BEFORE'), false);
+  assert.equal(merged.includes('GLOBAL-AFTER'), false);
 });

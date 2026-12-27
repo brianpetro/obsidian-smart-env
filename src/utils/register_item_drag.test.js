@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { read_smart_drag_data } from './smart_drag_drop.js';
 import { register_item_drag } from './register_item_drag.js';
 
@@ -14,7 +15,7 @@ function create_data_transfer() {
   };
 }
 
-test('register_item_drag preserves repeated native drag lifecycles and writes Smart identity', (t) => {
+test('register_item_drag preserves repeated native drag lifecycles and writes Smart identity', () => {
   let dragstart_handler = null;
   let dragend_handler = null;
   const native_calls = [];
@@ -58,27 +59,27 @@ test('register_item_drag preserves repeated native drag lifecycles and writes Sm
     drag_event_key: 'connections:drag_result',
   });
 
-  t.is(container.attributes.draggable, 'true');
-  t.is(typeof dragstart_handler, 'function');
-  t.is(typeof dragend_handler, 'function');
+  assert.equal(container.attributes.draggable, 'true');
+  assert.equal(typeof dragstart_handler, 'function');
+  assert.equal(typeof dragend_handler, 'function');
 
   const event = {
     dataTransfer: create_data_transfer(),
   };
   dragstart_handler(event);
 
-  t.is(native_calls[0].type, 'dragLink');
-  t.is(native_calls[1].type, 'onDragStart');
-  t.deepEqual(read_smart_drag_data(event.dataTransfer)?.items, [
+  assert.equal(native_calls[0].type, 'dragLink');
+  assert.equal(native_calls[1].type, 'onDragStart');
+  assert.deepEqual(read_smart_drag_data(event.dataTransfer)?.items, [
     {
       collection_key: 'smart_blocks',
       item_key: 'Folder/Note.md#Heading',
     },
   ]);
-  t.deepEqual(emitted_events, ['connections:drag_result']);
+  assert.deepEqual(emitted_events, ['connections:drag_result']);
 
   dragend_handler();
-  t.is(native_calls[2].type, 'onDragEnd');
+  assert.equal(native_calls[2].type, 'onDragEnd');
 
   const second_event = {
     dataTransfer: create_data_transfer(),
@@ -86,13 +87,13 @@ test('register_item_drag preserves repeated native drag lifecycles and writes Sm
   dragstart_handler(second_event);
   dragend_handler();
 
-  t.deepEqual(read_smart_drag_data(second_event.dataTransfer)?.items, [
+  assert.deepEqual(read_smart_drag_data(second_event.dataTransfer)?.items, [
     {
       collection_key: 'smart_blocks',
       item_key: 'Folder/Note.md#Heading',
     },
   ]);
-  t.deepEqual(native_calls.map(({ type }) => type), [
+  assert.deepEqual(native_calls.map(({ type }) => type), [
     'dragLink',
     'onDragStart',
     'onDragEnd',
@@ -100,7 +101,7 @@ test('register_item_drag preserves repeated native drag lifecycles and writes Sm
     'onDragStart',
     'onDragEnd',
   ]);
-  t.deepEqual(emitted_events, [
+  assert.deepEqual(emitted_events, [
     'connections:drag_result',
     'connections:drag_result',
   ]);

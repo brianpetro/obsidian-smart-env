@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { get_embedding_model_fingerprint } from '../modules/embeddings.js';
 import {
   build_embedding_model_lookup,
@@ -80,7 +81,7 @@ function create_env(params = {}) {
   };
 }
 
-test('configured model lookup includes current and legacy fingerprints', (t) => {
+test('configured model lookup includes current and legacy fingerprints', () => {
   const model = create_model({
     data: {
       name: 'Configured name',
@@ -95,13 +96,13 @@ test('configured model lookup includes current and legacy fingerprints', (t) => 
     { legacy: true },
   );
 
-  t.deepEqual(lookup.get(current_fingerprint).model_names, ['Configured name']);
-  t.is(lookup.get(current_fingerprint).fingerprint_type, 'current');
-  t.deepEqual(lookup.get(legacy_fingerprint).model_names, ['Configured name']);
-  t.is(lookup.get(legacy_fingerprint).fingerprint_type, 'legacy');
+  assert.deepEqual(lookup.get(current_fingerprint).model_names, ['Configured name']);
+  assert.equal(lookup.get(current_fingerprint).fingerprint_type, 'current');
+  assert.deepEqual(lookup.get(legacy_fingerprint).model_names, ['Configured name']);
+  assert.equal(lookup.get(legacy_fingerprint).fingerprint_type, 'legacy');
 });
 
-test('vector file stats list canonical, backup, and temporary files using stat', async (t) => {
+test('vector file stats list canonical, backup, and temporary files using stat', async () => {
   const model = create_model({
     data: {
       meta: { name: 'Vault embeddings' },
@@ -118,10 +119,10 @@ test('vector file stats list canonical, backup, and temporary files using stat',
 
   const result = await collect_vector_file_stats(env);
 
-  t.is(result.files.length, 3);
-  t.is(result.total_bytes, 3584);
-  t.is(result.unknown_size_count, 0);
-  t.deepEqual(
+  assert.equal(result.files.length, 3);
+  assert.equal(result.total_bytes, 3584);
+  assert.equal(result.unknown_size_count, 0);
+  assert.deepEqual(
     data_fs.stat_paths.sort(),
     [
       `smart_blocks/${fingerprint}.optimize.tmp`,
@@ -129,18 +130,18 @@ test('vector file stats list canonical, backup, and temporary files using stat',
       `smart_sources/${fingerprint}.backup`,
     ].sort(),
   );
-  t.deepEqual(
+  assert.deepEqual(
     result.files.map((file) => file.file_kind).sort(),
     ['backup', 'canonical', 'temporary'],
   );
-  t.true(result.files.every((file) => file.configured));
-  t.true(result.files.every((file) => (
+  assert.equal(result.files.every((file) => file.configured), true);
+  assert.equal(result.files.every((file) => (
     file.model_names[0] === 'Vault embeddings'
-  )));
-  t.true(result.files.some((file) => file.active));
+  )), true);
+  assert.equal(result.files.some((file) => file.active), true);
 });
 
-test('unrecognized hashes and stat failures remain visible', async (t) => {
+test('unrecognized hashes and stat failures remain visible', async () => {
   const data_fs = create_data_fs({
     'smart_sources/mf_unknown': new Error('stat failed'),
   });
@@ -149,9 +150,9 @@ test('unrecognized hashes and stat failures remain visible', async (t) => {
   const result = await collect_vector_file_stats(env);
   const [file] = result.files;
 
-  t.is(result.files.length, 1);
-  t.false(file.configured);
-  t.is(file.size_bytes, null);
-  t.is(file.stat_error, 'stat failed');
-  t.is(result.unknown_size_count, 1);
+  assert.equal(result.files.length, 1);
+  assert.equal(file.configured, false);
+  assert.equal(file.size_bytes, null);
+  assert.equal(file.stat_error, 'stat failed');
+  assert.equal(result.unknown_size_count, 1);
 });

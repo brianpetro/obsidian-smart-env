@@ -1,7 +1,8 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { SmartBlocks } from './smart_blocks.js';
 
-test('embed_queue excludes deselected blocks with stale queue flags', (t) => {
+test('embed_queue excludes deselected blocks with stale queue flags', () => {
   const parent = {
     key: 'Notes/Test.md#Parent',
     _queue_embed: true,
@@ -35,7 +36,7 @@ test('embed_queue excludes deselected blocks with stale queue flags', (t) => {
 
   const embed_queue = get_embed_queue.call(collection);
 
-  t.deepEqual(embed_queue.map((item) => item.key), [child.key]);
-  t.false(parent._queue_embed);
-  t.deepEqual(vector_checks, [child.key]);
+  assert.deepEqual(embed_queue.map((item) => item.key), [child.key]);
+  assert.equal(parent._queue_embed, false);
+  assert.deepEqual(vector_checks, [child.key]);
 });

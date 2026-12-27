@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { pre_process } from './pre_process.js';
 import { collection_tool_action_schemas } from '../../utils/collection_tool_action_schemas.js';
 import {
@@ -38,7 +39,7 @@ function create_lookup_lists_fixture() {
   };
 }
 
-test('lookup_list_get_results uses query input and does not mutate caller params', async (t) => {
+test('lookup_list_get_results uses query input and does not mutate caller params', async () => {
   const { env } = create_lookup_lists_fixture();
   const params = Object.freeze({ query: 'semantic lookup' });
   const expected_results = [{ item: { key: 'Notes/Result.md' }, score: 0.91 }];
@@ -51,9 +52,9 @@ test('lookup_list_get_results uses query input and does not mutate caller params
       return expected_results;
     },
   };
-  t.is(await lookup_list_get_results.call(scope, params), expected_results);
-  t.not(received_params, params);
-  t.deepEqual(received_params, {
+  assert.equal(await lookup_list_get_results.call(scope, params), expected_results);
+  assert.notEqual(received_params, params);
+  assert.deepEqual(received_params, {
     query: params.query,
     results_collection_key: 'smart_sources',
     limit: 20,
@@ -62,23 +63,24 @@ test('lookup_list_get_results uses query input and does not mutate caller params
 });
 
 for (const action_key of ['lookup_list_get_results_hyde', 'lookup_list_get_results_missing']) {
-  test(`lookup ignores the obsolete strategy setting: ${action_key}`, async (t) => {
+  test(`lookup ignores the obsolete strategy setting: ${action_key}`, async t => {
     const { env } = create_lookup_lists_fixture();
     const results = [];
     const scope = {
       env,
       settings: { get_results_action_key: action_key },
-      actions: { [action_key]() { t.fail('Saved strategy must not run.'); } },
+      actions: { [action_key]: t.mock.fn() },
       async get_results(params) {
-        t.deepEqual(params.embed_request, { embed_input: 'query', purpose: 'query' });
+        assert.deepEqual(params.embed_request, { embed_input: 'query', purpose: 'query' });
         return results;
       },
     };
-    t.is(await lookup_list_get_results.call(scope, { query: 'query' }), results);
+    assert.equal(await lookup_list_get_results.call(scope, { query: 'query' }), results);
+    assert.equal(scope.actions[action_key].mock.callCount(), 0);
   });
 }
 
-test('project_lookup_list_request creates a fresh unregistered scope', (t) => {
+test('project_lookup_list_request creates a fresh unregistered scope', () => {
   const {
     env,
     lookup_lists,
@@ -105,15 +107,15 @@ test('project_lookup_list_request creates a fresh unregistered scope', (t) => {
     { env },
   );
 
-  t.deepEqual(first.params, {
+  assert.deepEqual(first.params, {
     query: 'project alpha',
     limit: 8,
     results_collection_key: 'smart_blocks',
     filter,
   });
-  t.is(first.scope.data.query, 'project alpha');
-  t.not(first.scope, second.scope);
-  t.deepEqual(lookup_lists.items, {});
+  assert.equal(first.scope.data.query, 'project alpha');
+  assert.notEqual(first.scope, second.scope);
+  assert.deepEqual(lookup_lists.items, {});
 
   const registered = lookup_lists.new_item({
     query: 'project alpha',
@@ -126,11 +128,11 @@ test('project_lookup_list_request creates a fresh unregistered scope', (t) => {
     { env },
   );
 
-  t.not(third.scope, registered);
-  t.deepEqual(lookup_lists.items, registered_items);
+  assert.notEqual(third.scope, registered);
+  assert.deepEqual(lookup_lists.items, registered_items);
 });
 
-test('project_lookup_list_result returns the stable public payload', async (t) => {
+test('project_lookup_list_result returns the stable public payload', async () => {
   const scope = {
     key: '2026-08-20+alpha',
     data: {
@@ -147,7 +149,7 @@ test('project_lookup_list_result returns the stable public payload', async (t) =
     },
   ];
 
-  t.deepEqual(
+  assert.deepEqual(
     await project_lookup_list_result(
       raw_results,
       {
@@ -171,10 +173,10 @@ test('project_lookup_list_result returns the stable public payload', async (t) =
       ],
     },
   );
-  t.is(raw_results[0].item.key, 'Notes/Alpha.md');
+  assert.equal(raw_results[0].item.key, 'Notes/Alpha.md');
 });
 
-test('project_lookup_list_result includes item content when requested', async (t) => {
+test('project_lookup_list_result includes item content when requested', async () => {
   let read_count = 0;
   const scope = {
     key: '2026-08-20+alpha',
@@ -209,8 +211,8 @@ test('project_lookup_list_result includes item content when requested', async (t
     },
   );
 
-  t.is(read_count, 1);
-  t.deepEqual(result.results[0], {
+  assert.equal(read_count, 1);
+  assert.deepEqual(result.results[0], {
     key: 'Notes/Alpha.md#Summary',
     collection_key: 'smart_blocks',
     score: 0.9,
@@ -218,27 +220,27 @@ test('project_lookup_list_result includes item content when requested', async (t
   });
 });
 
-test('lookup tool metadata targets LookupList and clears the direct schema', (t) => {
+test('lookup tool metadata targets LookupList and clears the direct schema', () => {
   const filter_schema = input_schema.properties.filter;
 
-  t.is(filter_schema, collection_tool_action_schemas.filter);
-  t.is(
+  assert.equal(filter_schema, collection_tool_action_schemas.filter);
+  assert.equal(
     input_schema.properties.limit,
     collection_tool_action_schemas.limit,
   );
-  t.is(
+  assert.equal(
     input_schema.properties.results_collection_key,
     collection_tool_action_schemas.results_collection_key,
   );
-  t.is(input_schema.properties.limit.type, 'integer');
-  t.is(input_schema.properties.limit.minimum, 1);
-  t.deepEqual(input_schema.properties.results_collection_key.enum, [
+  assert.equal(input_schema.properties.limit.type, 'integer');
+  assert.equal(input_schema.properties.limit.minimum, 1);
+  assert.deepEqual(input_schema.properties.results_collection_key.enum, [
     'smart_sources',
     'smart_blocks',
   ]);
-  t.is(filter_schema.type, 'object');
-  t.false(filter_schema.additionalProperties);
-  t.deepEqual(Object.keys(filter_schema.properties), [
+  assert.equal(filter_schema.type, 'object');
+  assert.equal(filter_schema.additionalProperties, false);
+  assert.deepEqual(Object.keys(filter_schema.properties), [
     'exclude_key',
     'exclude_keys',
     'exclude_key_starts_with',
@@ -254,43 +256,43 @@ test('lookup tool metadata targets LookupList and clears the direct schema', (t)
     'key_includes_any',
     'frontmatter',
   ]);
-  t.is(filter_schema.properties.exclude_keys.items.type, 'string');
-  t.deepEqual(
+  assert.equal(filter_schema.properties.exclude_keys.items.type, 'string');
+  assert.deepEqual(
     filter_schema.properties.frontmatter.properties.include
       .items.properties.value.type,
     ['string', 'null'],
   );
-  t.deepEqual(action_scope, {
+  assert.deepEqual(action_scope, {
     type: 'item',
     collection_key: 'lookup_lists',
     item_arg: 'key',
   });
-  t.is(output_schema, null);
-  t.is(tool.project_request, project_lookup_list_request);
-  t.is(tool.project_result, project_lookup_list_result);
-  t.deepEqual(tool.input_schema.anyOf, [{ required: ['query'] }, { required: ['hypothetical_document'] }]);
+  assert.equal(output_schema, null);
+  assert.equal(tool.project_request, project_lookup_list_request);
+  assert.equal(tool.project_result, project_lookup_list_result);
+  assert.deepEqual(tool.input_schema.anyOf, [{ required: ['query'] }, { required: ['hypothetical_document'] }]);
   for (const key of ['embed_request', 'score_algo_key', 'score_settings']) {
-    t.false(Object.hasOwn(input_schema.properties, key));
-    t.false(Object.hasOwn(tool.input_schema.properties, key));
+    assert.equal(Object.hasOwn(input_schema.properties, key), false);
+    assert.equal(Object.hasOwn(tool.input_schema.properties, key), false);
   }
-  t.is(tool.input_schema.properties.limit, input_schema.properties.limit);
-  t.is(
+  assert.equal(tool.input_schema.properties.limit, input_schema.properties.limit);
+  assert.equal(
     tool.input_schema.properties.results_collection_key,
     input_schema.properties.results_collection_key,
   );
-  t.is(tool.input_schema.properties.filter, filter_schema);
-  t.deepEqual(input_schema.properties.hypothetical_document.required, ['path', 'content']);
-  t.false(input_schema.properties.hypothetical_document.additionalProperties);
-  t.is(
+  assert.equal(tool.input_schema.properties.filter, filter_schema);
+  assert.deepEqual(input_schema.properties.hypothetical_document.required, ['path', 'content']);
+  assert.equal(input_schema.properties.hypothetical_document.additionalProperties, false);
+  assert.equal(
     tool.input_schema.properties.hypothetical_document,
     input_schema.properties.hypothetical_document,
   );
-  t.is(tool.input_schema.properties.include_content.type, 'boolean');
-  t.is(
+  assert.equal(tool.input_schema.properties.include_content.type, 'boolean');
+  assert.equal(
     tool.output_schema.properties.results.items.properties.content.type,
     'string',
   );
-  t.deepEqual(tool.output_schema.required, [
+  assert.deepEqual(tool.output_schema.required, [
     'ok',
     'key',
     'total',
@@ -298,18 +300,18 @@ test('lookup tool metadata targets LookupList and clears the direct schema', (t)
   ]);
 });
 
-test('Lookup preprocessing pins similarity and ignores stored/explicit algorithm settings', async t => {
+test('Lookup preprocessing pins similarity and ignores stored/explicit algorithm settings', async () => {
   const scope = {
     settings: { score_algo_key: 'chat_rank', actions: { chat_rank: { weight: 3 } } },
     env: { smart_sources: { embed_model: { async embed() { return { vec: [1, 0] }; } } } },
   };
   const params = { query: 'project', score_algo_key: 'chat_rank', score_settings: { weight: 8 } };
   await pre_process.call(scope, params);
-  t.is(params.score_algo_key, 'similarity');
-  t.deepEqual(params.score_settings, {});
+  assert.equal(params.score_algo_key, 'similarity');
+  assert.deepEqual(params.score_settings, {});
 });
 
-test('project_lookup_list_request validates hypothetical_document against the effective result collection', t => {
+test('project_lookup_list_request validates hypothetical_document against the effective result collection', () => {
   const { env, lookup_lists } = create_lookup_lists_fixture();
   env.smart_sources = {};
   env.smart_blocks = {};
@@ -327,7 +329,7 @@ test('project_lookup_list_request validates hypothetical_document against the ef
     },
   }, { env });
 
-  t.deepEqual(projected.params, {
+  assert.deepEqual(projected.params, {
     query: 'project alpha',
     results_collection_key: 'smart_blocks',
     hypothetical_document: {
@@ -335,7 +337,7 @@ test('project_lookup_list_request validates hypothetical_document against the ef
       content: '  ## Summary\nBody\n',
     },
   });
-  t.false(Object.hasOwn(projected.scope.data, 'hypothetical_document'));
+  assert.equal(Object.hasOwn(projected.scope.data, 'hypothetical_document'), false);
 
   delete env.smart_blocks;
   const fallback = project_lookup_list_request({
@@ -346,16 +348,16 @@ test('project_lookup_list_request validates hypothetical_document against the ef
       content: 'Summary',
     },
   }, { env });
-  t.is(fallback.params.results_collection_key, 'smart_sources');
-  t.is(fallback.params.hypothetical_document.path, 'Notes/Alpha.md');
+  assert.equal(fallback.params.results_collection_key, 'smart_sources');
+  assert.equal(fallback.params.hypothetical_document.path, 'Notes/Alpha.md');
 
-  t.throws(() => project_lookup_list_request({
+  assert.throws(() => project_lookup_list_request({
     query: 'project alpha',
     hypothetical_document: { path: 'Notes/Alpha.md', content: ' ' },
-  }, { env }));
+  }, { env }), Error);
 });
 
-test('Lookup preprocessing defaults to the original query embedding', async t => {
+test('Lookup preprocessing defaults to the original query embedding', async () => {
   const query = '  project decisions  ';
   const embed_requests = [];
   const embedding = { vec: [1, 0] };
@@ -373,17 +375,17 @@ test('Lookup preprocessing defaults to the original query embedding', async t =>
   };
   const params = { query };
 
-  t.is(await pre_process.call(scope, params), params);
-  t.deepEqual(embed_requests, [{ embed_input: query, purpose: 'query' }]);
-  t.is(params.query, query);
-  t.deepEqual(params.to_item, embedding);
-  t.not(params.to_item, embedding);
-  t.is(params.score_algo_key, 'similarity');
-  t.deepEqual(params.score_settings, {});
+  assert.equal(await pre_process.call(scope, params), params);
+  assert.deepEqual(embed_requests, [{ embed_input: query, purpose: 'query' }]);
+  assert.equal(params.query, query);
+  assert.deepEqual(params.to_item, embedding);
+  assert.notEqual(params.to_item, embedding);
+  assert.equal(params.score_algo_key, 'similarity');
+  assert.deepEqual(params.score_settings, {});
 });
 
 for (const purpose of ['query', 'document']) {
-  test(`Lookup preprocessing honors a complete ${purpose} override without changing query identity`, async t => {
+  test(`Lookup preprocessing honors a complete ${purpose} override without changing query identity`, async () => {
     const embed_request = Object.freeze({
       embed_input: 'Projects > Alpha:\n  A decision record.\n',
       purpose,
@@ -393,7 +395,7 @@ for (const purpose of ['query', 'document']) {
         smart_sources: {
           embed_model: {
             async embed(request) {
-              t.is(request, embed_request);
+              assert.equal(request, embed_request);
               return { vec: [0, 1] };
             },
           },
@@ -403,24 +405,15 @@ for (const purpose of ['query', 'document']) {
     const params = { query: 'original query', embed_request };
 
     await pre_process.call(scope, params);
-    t.is(params.query, 'original query');
-    t.is(params.embed_request, embed_request);
-    t.deepEqual(params.to_item.vec, [0, 1]);
+    assert.equal(params.query, 'original query');
+    assert.equal(params.embed_request, embed_request);
+    assert.deepEqual(params.to_item.vec, [0, 1]);
   });
 }
 
 test('Lookup preprocessing rejects incomplete or invalid embedding overrides before calling the model', async t => {
-  const scope = {
-    env: {
-      smart_sources: {
-        embed_model: {
-          async embed() {
-            t.fail('An invalid override must not reach the embed model.');
-          },
-        },
-      },
-    },
-  };
+  const embed = t.mock.fn();
+  const scope = { env: { smart_sources: { embed_model: { embed } } } };
   for (const embed_request of [
     null,
     {},
@@ -431,30 +424,31 @@ test('Lookup preprocessing rejects incomplete or invalid embedding overrides bef
     { embed_input: 123, purpose: 'document' },
     { embed_input: 'document', purpose: 'classification' },
   ]) {
-    await t.throwsAsync(() => pre_process.call(scope, {
+    await assert.rejects(() => pre_process.call(scope, {
       query: 'original query',
       embed_request,
     }), { message: 'Invalid embed_request provided to lookup list.' });
   }
+  assert.equal(embed.mock.callCount(), 0);
 });
 
-test('Lookup preprocessing allows a query-free document but still requires an embed model', async t => {
+test('Lookup preprocessing allows a query-free document but still requires an embed model', async () => {
   const embed_request = { embed_input: 'document', purpose: 'document' };
   const params = { embed_request };
   await pre_process.call({ env: { smart_sources: { embed_model: {
-    async embed(request) { t.is(request, embed_request); return { vec: [0, 1] }; },
+    async embed(request) { assert.equal(request, embed_request); return { vec: [0, 1] }; },
   } } } }, params);
-  t.false(Object.hasOwn(params, 'query'));
-  t.deepEqual(params.to_item.vec, [0, 1]);
-  await t.throwsAsync(() => pre_process.call({ env: { smart_sources: {} } }, {
+  assert.equal(Object.hasOwn(params, 'query'), false);
+  assert.deepEqual(params.to_item.vec, [0, 1]);
+  await assert.rejects(() => pre_process.call({ env: { smart_sources: {} } }, {
     embed_request,
   }), { message: 'No embed model available in environment for lookup list.' });
-  await t.throwsAsync(() => pre_process.call({ env: {} }, { query: ' ' }), {
+  await assert.rejects(() => pre_process.call({ env: {} }, { query: ' ' }), {
     message: 'Invalid or empty query provided to lookup list.',
   });
 });
 
-test('Lookup preprocessing propagates embedding errors without a scoring target', async t => {
+test('Lookup preprocessing propagates embedding errors without a scoring target', async () => {
   const error = new Error('Embedding failed.');
   const scope = {
     env: {
@@ -466,9 +460,9 @@ test('Lookup preprocessing propagates embedding errors without a scoring target'
     embed_request: { embed_input: 'document', purpose: 'document' },
   };
 
-  t.is(await t.throwsAsync(() => pre_process.call(scope, params)), error);
-  t.false(Object.hasOwn(params, 'to_item'));
-  t.is(params.query, 'original query');
+  await assert.rejects(() => pre_process.call(scope, params), err => err === error);
+  assert.equal(Object.hasOwn(params, 'to_item'), false);
+  assert.equal(params.query, 'original query');
 });
 
 for (const request of [
@@ -483,29 +477,29 @@ for (const request of [
   { hypothetical_document: { path: 'Doc.md', content: ' ' } },
   { hypothetical_document: { path: 'Doc.md', content: 'Body', extra: true } },
 ]) {
-  test(`Lookup rejects invalid supplied input: ${JSON.stringify(request)}`, t => {
+  test(`Lookup rejects invalid supplied input: ${JSON.stringify(request)}`, () => {
     const { env } = create_lookup_lists_fixture();
-    t.throws(() => project_lookup_list_request(request, { env }));
+    assert.throws(() => project_lookup_list_request(request, { env }), Error);
   });
 }
 
-test('Document-only projection creates distinct detached scopes without fabricating a query', async t => {
+test('Document-only projection creates distinct detached scopes without fabricating a query', async () => {
   const { env, lookup_lists } = create_lookup_lists_fixture();
   const hypothetical_document = { path: 'Notes/Alpha.md', content: 'Body' };
   const first = project_lookup_list_request({ hypothetical_document }, { env });
   const second = project_lookup_list_request({ hypothetical_document: { ...hypothetical_document, content: 'Other body' } }, { env });
-  t.not(first.scope.key, second.scope.key);
-  t.false(Object.hasOwn(first.params, 'query'));
-  t.false(Object.hasOwn(first.scope.data, 'query'));
-  t.false(Object.hasOwn(first.scope.data, 'hypothetical_document'));
-  t.deepEqual(lookup_lists.items, {});
+  assert.notEqual(first.scope.key, second.scope.key);
+  assert.equal(Object.hasOwn(first.params, 'query'), false);
+  assert.equal(Object.hasOwn(first.scope.data, 'query'), false);
+  assert.equal(Object.hasOwn(first.scope.data, 'hypothetical_document'), false);
+  assert.deepEqual(lookup_lists.items, {});
   const result = await project_lookup_list_result([], { scope: first.scope, params: first.params });
-  t.deepEqual(result, { ok: true, key: first.scope.key, total: 0, results: [] });
-  t.false(JSON.stringify(first.scope.data).includes('Body'));
+  assert.deepEqual(result, { ok: true, key: first.scope.key, total: 0, results: [] });
+  assert.equal(JSON.stringify(first.scope.data).includes('Body'), false);
 });
 
 
-test('Direct and projected Lookup requests drop presenter and retired scoring fields', async t => {
+test('Direct and projected Lookup requests drop presenter and retired scoring fields', async () => {
   const { env } = create_lookup_lists_fixture();
   const request = {
     query: '  intent  ', limit: 4, results_collection_key: 'smart_sources',
@@ -515,15 +509,15 @@ test('Direct and projected Lookup requests drop presenter and retired scoring fi
     embed_request: { embed_input: 'override', purpose: 'document' },
   };
   const projected = project_lookup_list_request(request, { env });
-  t.deepEqual(projected.params, {
+  assert.deepEqual(projected.params, {
     query: 'intent', limit: 4, results_collection_key: 'smart_sources', filter: request.filter,
   });
   const calls = [];
   const scope = { env, settings: {}, async get_results(params) { calls.push(params); return []; } };
   await lookup_list_get_results.call(scope, request);
   await lookup_list_get_results.call(scope, projected.params);
-  t.deepEqual(calls[0], calls[1]);
-  t.deepEqual(calls[0], {
+  assert.deepEqual(calls[0], calls[1]);
+  assert.deepEqual(calls[0], {
     ...projected.params, embed_request: { embed_input: 'intent', purpose: 'query' },
   });
 });

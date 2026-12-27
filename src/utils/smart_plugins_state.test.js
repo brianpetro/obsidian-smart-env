@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import {
   compute_plugin_list_item_state,
   plugin_disable_pending,
@@ -18,15 +19,15 @@ const smart_env_version_cases = [
 ];
 
 for (const version_case of smart_env_version_cases) {
-  test(`has_outdated_smart_env_version: ${version_case.version || 'empty'}`, (t) => {
-    t.is(
+  test(`has_outdated_smart_env_version: ${version_case.version || 'empty'}`, () => {
+    assert.equal(
       has_outdated_smart_env_version(version_case.version),
       version_case.expected,
     );
   });
 }
 
-test('should_signal_outdated_env_compatibility uses the SmartEnv 3.0.0 boundary', (t) => {
+test('should_signal_outdated_env_compatibility uses the SmartEnv 3.0.0 boundary', () => {
   const params = {
     item_type: 'core',
     installed_type: 'core',
@@ -36,14 +37,14 @@ test('should_signal_outdated_env_compatibility uses the SmartEnv 3.0.0 boundary'
     is_deferred: false,
   };
 
-  t.true(should_signal_outdated_env_compatibility({
+  assert.equal(should_signal_outdated_env_compatibility({
     ...params,
     loaded_env_version: '2.99.99',
-  }));
-  t.false(should_signal_outdated_env_compatibility({
+  }), true);
+  assert.equal(should_signal_outdated_env_compatibility({
     ...params,
     loaded_env_version: '3.0.0',
-  }));
+  }), false);
 });
 
 function summarize_computed_state(computed_state = {}) {
@@ -227,23 +228,23 @@ const computed_state_cases = [
 ];
 
 for (const state_case of computed_state_cases) {
-  test(`compute_plugin_list_item_state: ${state_case.title}`, (t) => {
+  test(`compute_plugin_list_item_state: ${state_case.title}`, () => {
     const actual = summarize_computed_state(
       compute_plugin_list_item_state(state_case.params)
     );
 
-    t.deepEqual(actual, state_case.expected);
+    assert.deepEqual(actual, state_case.expected);
   });
 }
 
 for (const [enabled, loaded, expected] of [[true, true, false], [false, true, true], [false, false, false]]) {
-  test(`pending disable follows the current owner (enabled=${enabled}, loaded=${loaded})`, t => {
+  test(`pending disable follows the current owner (enabled=${enabled}, loaded=${loaded})`, () => {
     const id = 'smart-templates';
     const plugins = {
       enabledPlugins: new Set(enabled ? [id] : []),
       plugins: { [id]: { _loaded: loaded } },
     };
     const env = { obsidian_app: { plugins }, plugin_states: { [id]: 'loaded' } };
-    t.is(plugin_disable_pending(env, id), expected);
+    assert.equal(plugin_disable_pending(env, id), expected);
   });
 }

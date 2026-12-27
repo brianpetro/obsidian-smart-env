@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { context_suggest_blocks } from './blocks.js';
 
 function create_context() {
@@ -17,19 +18,19 @@ function create_context() {
   return { ctx, added_items };
 }
 
-test('context_suggest_blocks keeps block ordering and single-item additions', (t) => {
+test('context_suggest_blocks keeps block ordering and single-item additions', () => {
   const { ctx, added_items } = create_context();
   const suggestions = context_suggest_blocks.call(ctx);
 
-  t.deepEqual(suggestions.map((suggestion) => suggestion.key), [
+  assert.deepEqual(suggestions.map((suggestion) => suggestion.key), [
     'notes/a.md#First',
     'notes/a.md#Second',
   ]);
   suggestions[0].select_action();
-  t.deepEqual(added_items, ['notes/a.md#First']);
+  assert.deepEqual(added_items, ['notes/a.md#First']);
 });
 
-test('context_suggest_blocks back-navigation uses the canonical mode setter', async (t) => {
+test('context_suggest_blocks back-navigation uses the canonical mode setter', async () => {
   const { ctx } = create_context();
   const calls = [];
   const notes = [{ key: 'notes/a.md' }];
@@ -39,16 +40,16 @@ test('context_suggest_blocks back-navigation uses the canonical mode setter', as
       return Promise.resolve(notes);
     },
     update_suggestions() {
-      t.fail('The canonical presenter must use its mode setter');
+      calls.push('update_suggestions');
     },
   };
 
   const [suggestion] = context_suggest_blocks.call(ctx);
-  t.is(await suggestion.arrow_left_action({ modal }), notes);
-  t.deepEqual(calls, ['context_suggest_sources']);
+  assert.equal(await suggestion.arrow_left_action({ modal }), notes);
+  assert.deepEqual(calls, ['context_suggest_sources']);
 });
 
-test('context_suggest_blocks back-navigation supports the legacy presenter', async (t) => {
+test('context_suggest_blocks back-navigation supports the legacy presenter', async () => {
   const { ctx } = create_context();
   const calls = [];
   const notes = [{ key: 'notes/a.md' }];
@@ -60,6 +61,6 @@ test('context_suggest_blocks back-navigation supports the legacy presenter', asy
   };
 
   const [suggestion] = context_suggest_blocks.call(ctx);
-  t.is(await suggestion.arrow_left_action({ modal }), notes);
-  t.deepEqual(calls, ['context_suggest_sources']);
+  assert.equal(await suggestion.arrow_left_action({ modal }), notes);
+  assert.deepEqual(calls, ['context_suggest_sources']);
 });

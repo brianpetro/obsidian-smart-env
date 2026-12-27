@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import { TFile } from 'obsidian';
 import { SmartFs } from 'smart-file-system';
 import { MarkdownSourceContentAdapter } from 'smart-sources/adapters/markdown_source.js';
@@ -6,13 +7,13 @@ import { SmartEnv } from '../../smart_env.js';
 import { ObsidianFsAdapter } from '../adapters/smart-fs/obsidian.js';
 import smart_sources, { SmartSources } from './smart_sources.js';
 
-test('source discovery is deferred and both inventories reflect the final sync', async t => {
+test('source discovery is deferred and both inventories reflect the final sync', async () => {
   let files = [new TFile('Removed.md')];
   let syncing = true;
   const vault = {
     adapter: { async exists() { return false; } },
     getAllLoadedFiles() {
-      t.false(syncing, 'Vault scanned before sync finished');
+      assert.equal(syncing, false, 'Vault scanned before sync finished');
       return files;
     },
     getFileByPath: () => null,
@@ -42,21 +43,21 @@ test('source discovery is deferred and both inventories reflect the final sync',
   let scans = 0;
   env.fs.load_files = () => { scans++; return scan(); };
   await env.init();
-  t.is(scans, 0);
-  t.is(env.state, 'init');
-  t.deepEqual(env.smart_sources.keys, []);
+  assert.equal(scans, 0);
+  assert.equal(env.state, 'init');
+  assert.deepEqual(env.smart_sources.keys, []);
   env.wait_for_obsidian_sync = async () => {
     files = [new TFile('Index.md')];
     syncing = false;
   };
   await env.load();
-  t.deepEqual(env.fs.file_paths, ['Index.md']);
-  t.deepEqual(env.smart_sources.keys, ['Index.md']);
+  assert.deepEqual(env.fs.file_paths, ['Index.md']);
+  assert.deepEqual(env.smart_sources.keys, ['Index.md']);
   await env.smart_sources.init_fs();
-  t.is(scans, 1);
+  assert.equal(scans, 1);
 });
 
-test('deleted source tombstones enter the adapter write chain immediately', async (t) => {
+test('deleted source tombstones enter the adapter write chain immediately', async () => {
   let append_started = false;
   let finish_append;
   const append_finished = new Promise((resolve) => {
@@ -67,9 +68,9 @@ test('deleted source tombstones enter the adapter write chain immediately', asyn
     data_adapter: {
       append_sources(sources) {
         append_started = true;
-        t.is(sources.length, 1);
-        t.true(sources[0].deleted);
-        t.is(sources[0].key, 'Notes/Deleted.md');
+        assert.equal(sources.length, 1);
+        assert.equal(sources[0].deleted, true);
+        assert.equal(sources[0].key, 'Notes/Deleted.md');
         return append_finished;
       },
     },
@@ -80,12 +81,12 @@ test('deleted source tombstones enter the adapter write chain immediately', asyn
 
   SmartSources.prototype.queue_deleted_source_tombstone.call(collection, 'Notes/Deleted.md');
 
-  t.true(append_started);
+  assert.equal(append_started, true);
   finish_append();
   await collection._deleted_source_tombstone_promise;
 });
 
-test('embed_queue excludes deselected blocks with stale queue flags', (t) => {
+test('embed_queue excludes deselected blocks with stale queue flags', () => {
   const parent = {
     key: 'Notes/Test.md#Parent',
     _queue_embed: true,
@@ -131,12 +132,12 @@ test('embed_queue excludes deselected blocks with stale queue flags', (t) => {
 
   const embed_queue = get_embed_queue.call(collection);
 
-  t.deepEqual(embed_queue.map((item) => item.key), [child.key]);
-  t.false(parent._queue_embed);
-  t.deepEqual(vector_checks, [child.key]);
+  assert.deepEqual(embed_queue.map((item) => item.key), [child.key]);
+  assert.equal(parent._queue_embed, false);
+  assert.deepEqual(vector_checks, [child.key]);
 });
 
-test('reindex_embeddings persists cleared refs before deleting files and re-imports every persistent source', async (t) => {
+test('reindex_embeddings persists cleared refs before deleting files and re-imports every persistent source', async () => {
   const calls = [];
   const source_a = {
     key: 'Notes/A.md',
@@ -217,7 +218,7 @@ test('reindex_embeddings persists cleared refs before deleting files and re-impo
 
   const result = await SmartSources.prototype.reindex_embeddings.call(collection);
 
-  t.deepEqual(calls, [
+  assert.deepEqual(calls, [
     'model_change:complete',
     'vec_index:unload',
     'source_refs:clear',
@@ -231,17 +232,17 @@ test('reindex_embeddings persists cleared refs before deleting files and re-impo
     'sources:reimport',
     'vec_index:refresh',
   ]);
-  t.deepEqual(result, {
+  assert.deepEqual(result, {
     sources_queued: 2,
     source_refs_cleared: 2,
     block_refs_cleared: 4,
     source_file_removed: true,
     block_file_removed: true,
   });
-  t.is(collection._reindex_embeddings_promise, null);
+  assert.equal(collection._reindex_embeddings_promise, null);
 });
 
-test('reindex_embeddings refuses to reset files during active embedding', async (t) => {
+test('reindex_embeddings refuses to reset files during active embedding', async () => {
   let refs_cleared = false;
   const collection = {
     env: {},
@@ -256,14 +257,14 @@ test('reindex_embeddings refuses to reset files during active embedding', async 
     get_import_progress_state() { return null; },
   };
 
-  await t.throwsAsync(
+  await assert.rejects(
     () => SmartSources.prototype.reindex_embeddings.call(collection),
     {
       message: 'Cannot re-index embeddings while source import or embedding is active or paused.',
     },
   );
 
-  t.false(refs_cleared);
-  t.is(collection._reindex_embeddings_promise, null);
+  assert.equal(refs_cleared, false);
+  assert.equal(collection._reindex_embeddings_promise, null);
 });
 

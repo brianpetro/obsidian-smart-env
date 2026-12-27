@@ -1,4 +1,5 @@
-import test from 'ava';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 
 import {
   EventLogs,
@@ -8,34 +9,34 @@ import {
   should_show_native_notice,
 } from './event_logs.js';
 
-test('native notices respect defaults and per-level overrides', t => {
+test('native notices respect defaults and per-level overrides', () => {
   const logs = { constructor: EventLogs, settings: {} };
   const visible = level => should_show_native_notice(logs, { event_key: 'test:event', event: { level } });
   for (const level of ['info', 'warning', 'error', 'attention', 'milestone']) {
     const key = get_notification_setting_key(level);
     const enabled = EventLogs.default_settings[key];
-    t.is(typeof enabled, 'boolean');
-    t.is(visible(level), enabled);
+    assert.equal(typeof enabled, 'boolean');
+    assert.equal(visible(level), enabled);
     logs.settings[key] = !enabled;
-    t.is(visible(level), !enabled);
+    assert.equal(visible(level), !enabled);
   }
-  t.false(visible('unknown'));
+  assert.equal(visible('unknown'), false);
 });
 
-test('get_notification_setting_key maps supported levels and rejects unknown values', (t) => {
-  t.is(get_notification_setting_key('warning'), 'native_notice_warning');
-  t.is(get_notification_setting_key('milestone'), 'native_notice_milestone');
-  t.is(get_notification_setting_key(' unknown '), null);
-  t.is(get_notification_setting_key(null), null);
+test('get_notification_setting_key maps supported levels and rejects unknown values', () => {
+  assert.equal(get_notification_setting_key('warning'), 'native_notice_warning');
+  assert.equal(get_notification_setting_key('milestone'), 'native_notice_milestone');
+  assert.equal(get_notification_setting_key(' unknown '), null);
+  assert.equal(get_notification_setting_key(null), null);
 });
 
-test('is_event_log_muted reads muted from item data', (t) => {
-  t.true(is_event_log_muted({ data: { muted: true } }));
-  t.false(is_event_log_muted({ data: { muted: false } }));
-  t.false(is_event_log_muted({}));
+test('is_event_log_muted reads muted from item data', () => {
+  assert.equal(is_event_log_muted({ data: { muted: true } }), true);
+  assert.equal(is_event_log_muted({ data: { muted: false } }), false);
+  assert.equal(is_event_log_muted({}), false);
 });
 
-test('should_show_native_notice applies payload-first level, setting, and mute gates', (t) => {
+test('should_show_native_notice applies payload-first level, setting, and mute gates', () => {
   const instance = {
     settings: {
       native_notice_error: true,
@@ -52,39 +53,39 @@ test('should_show_native_notice applies payload-first level, setting, and mute g
     },
   };
 
-  t.true(should_show_native_notice(instance, {
+  assert.equal(should_show_native_notice(instance, {
     event_key: 'notification:warning',
     event: { level: 'error' },
-  }));
+  }), true);
 
-  t.false(should_show_native_notice(instance, {
+  assert.equal(should_show_native_notice(instance, {
     event_key: 'sync:warning',
     event: { level: 'warning' },
-  }));
+  }), false);
 
-  t.false(should_show_native_notice(instance, {
+  assert.equal(should_show_native_notice(instance, {
     event_key: 'sync:muted',
     event: { level: 'error' },
-  }));
+  }), false);
 
-  t.false(should_show_native_notice(instance, {
+  assert.equal(should_show_native_notice(instance, {
     event_key: 'sync:error',
     event: { level: 'unknown' },
-  }));
+  }), false);
 });
 
-test('get_native_notice_component_key uses type-specific and default component renderers only for canonical levels', (t) => {
-  t.is(get_native_notice_component_key('milestones:first_achieved', {
+test('get_native_notice_component_key uses type-specific and default component renderers only for canonical levels', () => {
+  assert.equal(get_native_notice_component_key('milestones:first_achieved', {
     level: 'milestone',
   }), 'milestone_notification');
 
-  t.is(get_native_notice_component_key('notification:milestone', {}), 'milestone_notification');
-  t.is(get_native_notice_component_key('domain:event', { level: 'warning' }), 'default_notification');
-  t.is(get_native_notice_component_key('domain:event', { level: 'info' }), 'default_notification');
-  t.is(get_native_notice_component_key('domain:event', { level: 'unknown' }), null);
+  assert.equal(get_native_notice_component_key('notification:milestone', {}), 'milestone_notification');
+  assert.equal(get_native_notice_component_key('domain:event', { level: 'warning' }), 'default_notification');
+  assert.equal(get_native_notice_component_key('domain:event', { level: 'info' }), 'default_notification');
+  assert.equal(get_native_notice_component_key('domain:event', { level: 'unknown' }), null);
 });
 
-test('run_notice_callback preserves explicit button event payloads through dispatch', (t) => {
+test('run_notice_callback preserves explicit button event payloads through dispatch', () => {
   const emitted = [];
   const source_event = {
     btn_event_key: 'context_selector:open',
@@ -108,8 +109,8 @@ test('run_notice_callback preserves explicit button event payloads through dispa
     event: source_event,
   });
 
-  t.true(result);
-  t.deepEqual(emitted, [{
+  assert.equal(result, true);
+  assert.deepEqual(emitted, [{
     event_key: 'context_selector:open',
     payload: {
       collection_key: 'smart_contexts',
