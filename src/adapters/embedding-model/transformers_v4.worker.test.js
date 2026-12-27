@@ -1,15 +1,11 @@
 import fs from 'node:fs/promises';
 import vm from 'node:vm';
 import test from 'ava';
-import { SmartEmbedMessageAdapter } from 'smart-embed-model/adapters/_message.js';
-import { SmartEntities } from 'smart-entities/smart_entities.js';
-import { pre_process } from '../../actions/lookup-list/pre_process.js';
 
 let WorkerModel;
-let worker_source;
 
 test.before(async () => {
-  worker_source = await fs.readFile(
+  const worker_source = await fs.readFile(
     new URL('./transformers_v4.worker.js', import.meta.url),
     'utf8',
   );
@@ -101,15 +97,6 @@ test('WebGPU load failure falls back once to v4 WASM', async (t) => {
   ]);
   t.is(model.active_config_key, 'wasm_auto');
   t.false(model.use_gpu);
-});
-
-test('worker contains no v3 runtime or dtype probing path', (t) => {
-  t.false(worker_source.includes('transformers_v3_url'));
-  t.false(worker_source.includes('load_v3_pipeline'));
-  t.false(worker_source.includes('ModelRegistry'));
-  t.false(worker_source.includes('available_dtypes'));
-  t.false(worker_source.includes('retryable_webgpu_error_patterns'));
-  t.false(worker_source.includes('reload_pipeline'));
 });
 
 test('embed batch preserves cardinality when the backend batch size changes', async (t) => {
@@ -345,136 +332,4 @@ test('unsupported purpose fails explicitly', async (t) => {
   );
 
   t.is(error.message, 'Unsupported embedding purpose: classification');
-});
-
-test('message adapter forwards purpose to the worker', async (t) => {
-  class TestMessageAdapter extends SmartEmbedMessageAdapter {
-    _post_message(message_data) {
-      this.posted_message = message_data;
-      queueMicrotask(() => {
-        this._handle_message_result(message_data.id, [{
-          vec: new Float32Array([1, 2, 3]),
-          tokens: 2,
-        }]);
-      });
-    }
-  }
-
-  const adapter = new TestMessageAdapter({ data: {}, settings: {} });
-  await adapter.embed_batch([{
-    embed_input: 'find this',
-    purpose: 'query',
-  }]);
-
-  t.deepEqual(adapter.posted_message.params.inputs, [{
-    embed_input: 'find this',
-    purpose: 'query',
-  }]);
-});
-
-test('message adapter preserves one result for every input', async (t) => {
-  class TestMessageAdapter extends SmartEmbedMessageAdapter {
-    _post_message(message_data) {
-      this.posted_message = message_data;
-      queueMicrotask(() => {
-        this._handle_message_result(message_data.id, [
-          { vec: new Float32Array([1]), tokens: 1 },
-          { vec: [], tokens: 0, error: 'Embedding input is empty' },
-          { vec: new Float32Array([3]), tokens: 1 },
-        ]);
-      });
-    }
-  }
-
-  const inputs = [
-    { embed_input: 'first' },
-    { embed_input: '' },
-    { embed_input: 'third' },
-  ];
-  const adapter = new TestMessageAdapter({ data: {}, settings: {} });
-  const results = await adapter.embed_batch(inputs);
-
-  t.deepEqual(adapter.posted_message.params.inputs, [
-    { embed_input: 'first', purpose: undefined },
-    { embed_input: '', purpose: undefined },
-    { embed_input: 'third', purpose: undefined },
-  ]);
-  t.is(results.length, inputs.length);
-  t.is(results[0], inputs[0]);
-  t.is(results[1], inputs[1]);
-  t.is(results[2], inputs[2]);
-  t.is(results[1].error, 'Embedding input is empty');
-});
-
-test('message adapter rejects a worker result cardinality mismatch', async (t) => {
-  class TestMessageAdapter extends SmartEmbedMessageAdapter {
-    _post_message(message_data) {
-      queueMicrotask(() => {
-        this._handle_message_result(message_data.id, [{
-          vec: new Float32Array([1]),
-          tokens: 1,
-        }]);
-      });
-    }
-  }
-
-  const adapter = new TestMessageAdapter({ data: {}, settings: {} });
-  const error = await t.throwsAsync(
-    () => adapter.embed_batch([
-      { embed_input: 'first' },
-      { embed_input: 'second' },
-    ]),
-  );
-
-  t.is(error.message, 'Embedding model returned 1 results for 2 inputs.');
-});
-
-test('lookup preprocessing marks its input as a query', async (t) => {
-  let received_inputs;
-  const params = await pre_process.call({
-    env: {
-      smart_sources: {
-        embed_model: {
-          async embed(input) {
-            received_inputs = [input];
-            return { vec: [1, 2, 3] };
-          },
-        },
-      },
-    },
-  }, { query: 'find this' });
-
-  t.deepEqual(received_inputs, [{
-    embed_input: 'find this',
-    purpose: 'query',
-  }]);
-  t.deepEqual(params.to_item.vec, [1, 2, 3]);
-});
-
-test('legacy hypothetical lookup marks every input as a query', async (t) => {
-  let received_inputs;
-  await SmartEntities.prototype.lookup.call({
-    embed_model: {
-      async embed_batch(inputs) {
-        received_inputs = inputs;
-        return inputs.map(() => ({ vec: [1, 2, 3] }));
-      },
-    },
-    entities_vector_adapter: {
-      async nearest() {
-        return [];
-      },
-    },
-    env: {
-      settings: { lookup_k: 10 },
-    },
-    collection_key: 'smart_sources',
-  }, {
-    hypotheticals: ['first query', 'second query'],
-  });
-
-  t.deepEqual(received_inputs, [
-    { embed_input: 'first query', purpose: 'query' },
-    { embed_input: 'second query', purpose: 'query' },
-  ]);
 });

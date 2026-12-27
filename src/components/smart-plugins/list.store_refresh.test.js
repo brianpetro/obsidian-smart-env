@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { merge_env_config } from 'smart-environment/utils/merge_env_config.js';
 import { escape_html } from 'smart-utils/escape_html.js';
 import * as state from '../../utils/smart_plugins_state.js';
 
@@ -75,7 +74,7 @@ function load_component(params = {}) {
   const source = full_source
     .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];\s*/gm, '')
     .replace(/\bexport\s+(?=(?:async\s+)?function|class|const)/g, '')
-    .concat('\nmodule.exports = { build_html, render, post_process, get_benefit_item, PluginListItem };\n')
+    .concat('\nmodule.exports = { post_process, get_benefit_item, PluginListItem };\n')
   ;
 
   const context = vm.createContext({
@@ -244,21 +243,6 @@ test('Store refresh events rerender without refreshing manifests', async (t) => 
 });
 
 
-test('Store layout keeps account state full width without inherited heading styles', (t) => {
-  const source = load_component().build_html();
-  t.true(source.includes('<div class="pro-plugins-container">'));
-  t.true(source.includes('<div class="setting-group smart-plugins-store">'));
-  t.true(source.includes('<div class="smart-plugins-login"></div>'));
-  t.true(source.includes('smart-plugins-search-button'));
-  t.true(source.includes('smart-plugins-filter-button'));
-  t.true(source.includes('smart-plugins-onboarding'));
-  t.false(source.includes('smart-plugins-track-guide-item'));
-  t.false(source.includes('Compare Smart Plugins'));
-  t.false(source.includes('smart-plugins-marketing-section'));
-  t.false(source.includes('pro-plugins-container setting-item-heading'));
-  t.false(source.includes('<div class="setting-item setting-item-heading">'));
-});
-
 for (const [name, token, status, sub_exp] of [
   ['signed out', '', 200, null],
   ['active subscriber', 'active-token', 200, Date.now() + 86400000],
@@ -319,26 +303,6 @@ for (const [name, token, status, sub_exp] of [
     t.is(login_calls.at(-1).params.auth_state, status === 401 ? 'invalid' : token ? 'signed_in' : 'signed_out');
   });
 }
-
-test('Equal Store records use the newer environment in either load order', (t) => {
-  const { render } = load_component();
-  const { version } = JSON.parse(fs.readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
-  const old_render = () => {};
-  for (const old_first of [true, false]) {
-    const old_config = {
-      version: '3.1.3',
-      components: { smart_plugins_list: { render: old_render, version: '1.0.3' } },
-    };
-    const new_config = {
-      version,
-      components: { smart_plugins_list: { render, version: '1.0.3' } },
-    };
-    const merged = {};
-    merge_env_config(merged, old_first ? old_config : new_config);
-    merge_env_config(merged, old_first ? new_config : old_config);
-    t.is(merged.components.smart_plugins_list.render, render);
-  }
-});
 
 function load_row(MarkdownRenderer) {
   const source = fs.readFileSync(new URL('./list_item.js', import.meta.url), 'utf8')

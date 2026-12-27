@@ -73,11 +73,9 @@ const TEMPORARY_REFRESH_ID =
 const LEGACY_ACCESS_ID = 'oauth_test_vault_smart_plugins_oauth_token';
 const LEGACY_REFRESH_ID = 'oauth_test_vault_smart_plugins_oauth_refresh';
 
-test.beforeEach((t) => {
-  const original_local_storage = globalThis.localStorage;
-  t.teardown(() => {
-    globalThis.localStorage = original_local_storage;
-  });
+const original_local_storage = globalThis.localStorage;
+test.afterEach.always(() => {
+  globalThis.localStorage = original_local_storage;
 });
 
 test.serial('get_smart_plugins_token uses the fixed readable credential ID', (t) => {

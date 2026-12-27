@@ -8,6 +8,7 @@ import {
 test('build_suggest_scope_items filters missing handlers and uses display_name', (t) => {
   const updates = [];
   const modal = {
+    inputEl: { focus() {} },
     env: {
       config: {
         actions: {

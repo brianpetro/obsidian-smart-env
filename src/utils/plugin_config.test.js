@@ -1,26 +1,6 @@
 import test from 'ava';
-import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
-import { SmartEnv as BaseSmartEnv } from 'smart-environment';
-import { camel_case_to_snake_case } from 'smart-utils/camel_case_to_snake_case.js';
-import { compare_versions } from 'smart-environment/utils/compare_versions.js';
-import { merge_env_config } from 'smart-environment/utils/merge_env_config.js';
 import { Collection } from 'smart-collections/collection.js';
-import { build_plugin_config, is_supported_plugin, is_supported_smart_env_version } from './plugin_config.js';
-
-// Use the host class without loading native UI dependencies, as in native_menus.integration.mjs.
-const source = readFileSync(new URL('../../smart_env.js', import.meta.url), 'utf8')
-  .replace(/^import[\s\S]*?;\r?\n/gm, '')
-  .replace(/^export (default )?/gm, '');
-const SmartEnv = runInNewContext(source + '\nSmartEnv', {
-  BaseSmartEnv, build_plugin_config, camel_case_to_snake_case, is_supported_plugin,
-  compare_versions, merge_env_config, is_supported_smart_env_version,
-  pkg: { version: '3.0.0' }, menu_styles: '', setTimeout: callback => callback(), clearTimeout,
-  Notice: class {}, document: { createDocumentFragment: () => ({ createEl: () => ({ addEventListener() {} }) }) },
-  app: { plugins: { enabledPlugins: new Set() } }, default_config: {},
-  add_smart_chat_icon() {}, add_smart_connections_icon() {}, add_smart_lookup_icon() {}, add_smart_icons() {},
-  register_native_menus(env) { env._native_menus_teardown = () => {}; },
-});
+import { SmartEnv } from '../../smart_env.js';
 
 class First {
   app = { workspace: { onLayoutReady: callback => { this.layout = callback; } } };
@@ -206,6 +186,8 @@ test('a failed load keeps admission closed and passive waiters observe the same 
 
 
 test('native setup failure after registration reaches readiness and direct demand', async t => {
+  globalThis.app = { plugins: { enabledPlugins: new Set() } };
+  t.teardown(() => { delete globalThis.app; });
   const failure = new Error('native setup failed');
   class Env extends create_env() {
     register_notification_dispatchers() {}

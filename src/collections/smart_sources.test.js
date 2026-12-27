@@ -1,31 +1,58 @@
 import test from 'ava';
-import { SmartSources } from './smart_sources.js';
+import { TFile } from 'obsidian';
+import { SmartFs } from 'smart-file-system';
+import { MarkdownSourceContentAdapter } from 'smart-sources/adapters/markdown_source.js';
+import { SmartEnv } from '../../smart_env.js';
+import { ObsidianFsAdapter } from '../adapters/smart-fs/obsidian.js';
+import smart_sources, { SmartSources } from './smart_sources.js';
 
-test('source discovery refreshes the shared inventory once, after earlier queues', async t => {
-  let scans = 0;
-  let paths = ['A.md', 'removed.md'];
+test('source discovery is deferred and both inventories reflect the final sync', async t => {
+  let files = [new TFile('Removed.md')];
+  let syncing = true;
   const vault = {
-    file_paths: paths,
-    folder_paths: [],
-    files: {},
-    folders: {},
-    async load_files() {
-      scans++;
-      this.file_paths = paths;
-      this.files = Object.fromEntries(paths.map(path => [path, { path }]));
+    adapter: { async exists() { return false; } },
+    getAllLoadedFiles() {
+      t.false(syncing, 'Vault scanned before sync finished');
+      return files;
     },
+    getFileByPath: () => null,
+    on() {},
   };
-  const collection = {
-    env: { fs: vault },
-    fs: { async load_exclusions() {}, post_process: paths => paths },
-  };
-  await SmartSources.prototype.init.call(collection);
+  class Host extends SmartEnv {
+    static global_ref = {};
+    init_smart_secrets() {}
+    load_settings() { return {}; }
+  }
+  const env = Host.global_env = new Host();
+  const plugin = { app: { vault, workspace: { on() {} } }, register_actions_onload: true, registerEvent() {} };
+  Host.add_main(plugin, {
+    version: Host.version,
+    modules: { smart_fs: { class: SmartFs, adapter: ObsidianFsAdapter } },
+    collections: {
+      smart_sources: {
+        ...smart_sources,
+        source_adapters: { md: MarkdownSourceContentAdapter },
+        data_adapter: class { async process_load_queue() {} },
+        prevent_import_on_load: true,
+      },
+    },
+  });
+  // The filtered source filesystem and the shared vault inventory have separate reads.
+  const scan = env.fs.load_files.bind(env.fs);
+  let scans = 0;
+  env.fs.load_files = () => { scans++; return scan(); };
+  await env.init();
   t.is(scans, 0);
-  paths = ['A.md', 'B.md'];
-  await SmartSources.prototype.init_fs.call(collection);
-  t.deepEqual(Object.keys(collection.fs.files), paths);
-  collection.fs_items_initialized = Date.now();
-  await SmartSources.prototype.init_fs.call(collection);
+  t.is(env.state, 'init');
+  t.deepEqual(env.smart_sources.keys, []);
+  env.wait_for_obsidian_sync = async () => {
+    files = [new TFile('Index.md')];
+    syncing = false;
+  };
+  await env.load();
+  t.deepEqual(env.fs.file_paths, ['Index.md']);
+  t.deepEqual(env.smart_sources.keys, ['Index.md']);
+  await env.smart_sources.init_fs();
   t.is(scans, 1);
 });
 

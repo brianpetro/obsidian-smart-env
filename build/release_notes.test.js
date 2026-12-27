@@ -20,6 +20,7 @@ test('semver_compare orders versions descending', (t) => {
 
 test('latest_release_file returns newest file excluding current version', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-notes-'));
+  t.teardown(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.writeFileSync(path.join(dir, '1.0.0.md'), 'old');
   fs.writeFileSync(path.join(dir, '1.5.0.md'), 'current');
   fs.writeFileSync(path.join(dir, '2.0.0.md'), 'newest');
@@ -67,8 +68,9 @@ test('format_release_notes_content formats latest and previous patches', (t) => 
   t.true(formatted.includes('v1.0.0'));
 });
 
-test('write_plugin_release_notes writes formatted content', (t) => {
+test('write_plugin_release_notes writes formatted content without changing the source', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-write-'));
+  t.teardown(() => fs.rmSync(dir, { recursive: true, force: true }));
   const source = path.join(dir, 'notes.md');
   const output = path.join(dir, 'latest.md');
   const md = ['## next patch', '- change one'].join('\n');
@@ -76,7 +78,7 @@ test('write_plugin_release_notes writes formatted content', (t) => {
   fs.writeFileSync(source, md);
   write_plugin_release_notes({ release_path: source, output_path: output, version: '1.2.0' });
 
-  t.true(fs.existsSync(output));
+  t.is(fs.readFileSync(source, 'utf8'), md);
   const content = fs.readFileSync(output, 'utf8');
   t.true(content.includes('Patch v1.2.0'));
 });
@@ -87,17 +89,4 @@ test('formats release notes with nested callouts', (t) => {
   t.true(result.includes('> [!NOTE] Patch v1.0.1'));
   t.true(result.includes('> [!NOTE]- Previous patches'));
   t.true(result.includes('> > [!NOTE]- v1.0.0'));
-});
-
-test('write_plugin_release_notes writes output without modifying source', (t) => {
-  const tmp_dir = fs.mkdtempSync('release-test-');
-  const source = path.join(tmp_dir, '3.0.0.md');
-  const output = path.join(tmp_dir, 'latest.md');
-  const raw = `## next patch\n- upcoming\n\n## patch \`v3.0.0\`\n- first`;
-  fs.writeFileSync(source, raw);
-  write_plugin_release_notes({ release_path: source, output_path: output, version: '3.0.1' });
-  t.is(fs.readFileSync(source, 'utf8'), raw);
-  t.true(fs.existsSync(output));
-  const out = fs.readFileSync(output, 'utf8');
-  t.true(out.includes('Patch v3.0.1'));
 });

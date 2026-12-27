@@ -24,6 +24,17 @@ test('notification helpers count unseen entries and retain milestone and info di
   t.is(get_next_indicator_level('warning', 'domain:event', { level: 'info' }), 'warning');
 });
 
+test('a failed load stops polling and takes precedence over partial progress and notices', t => {
+  const env = {
+    state: 'load_error',
+    event_logs: { session_events: [{ event_key: 'test:notice', event: { level: 'info', message: 'Preview' } }] },
+    get smart_sources() { t.fail('Read partially loaded sources'); },
+  };
+  t.is(get_env_activity_state(env).kind, 'load_error');
+  t.false(should_poll_env_activity(env));
+  t.regex(get_status_bar_state(env).title, /Restart Obsidian/);
+});
+
 test('shared activity state reports export progress before other environment work', (t) => {
   const env = {
     state: 'loaded',

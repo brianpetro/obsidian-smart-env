@@ -15,7 +15,11 @@
   },
   "scripts": {
     "build": "node build/build.js",
-    "test": "npx ava --verbose"
+    "test": "ava --verbose && node --test test/*.integration.mjs"
+  },
+  "ava": {
+    "files": ["**/*.test.js"],
+    "require": ["./test/_obsidian.mjs"]
   },
   "homepage": "https://jsbrains.org",
   "dependencies": {

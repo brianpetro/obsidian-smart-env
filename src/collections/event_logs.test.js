@@ -8,12 +8,18 @@ import {
   should_show_native_notice,
 } from './event_logs.js';
 
-test('EventLogs default native notice settings stay level-specific and fail-closed', (t) => {
-  t.is(EventLogs.default_settings.native_notice_info, false);
-  t.is(EventLogs.default_settings.native_notice_warning, true);
-  t.is(EventLogs.default_settings.native_notice_error, true);
-  t.is(EventLogs.default_settings.native_notice_attention, false);
-  t.is(EventLogs.default_settings.native_notice_milestone, true);
+test('native notices respect defaults and per-level overrides', t => {
+  const logs = { constructor: EventLogs, settings: {} };
+  const visible = level => should_show_native_notice(logs, { event_key: 'test:event', event: { level } });
+  for (const level of ['info', 'warning', 'error', 'attention', 'milestone']) {
+    const key = get_notification_setting_key(level);
+    const enabled = EventLogs.default_settings[key];
+    t.is(typeof enabled, 'boolean');
+    t.is(visible(level), enabled);
+    logs.settings[key] = !enabled;
+    t.is(visible(level), !enabled);
+  }
+  t.false(visible('unknown'));
 });
 
 test('get_notification_setting_key maps supported levels and rejects unknown values', (t) => {
