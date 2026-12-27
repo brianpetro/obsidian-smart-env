@@ -186,7 +186,7 @@ export const tool = {
  *
  * @param {object} request
  * @param {{env: object}} context
- * @returns {{scope: object, params: object}}
+ * @returns {{scope: object, params: ReturnType<typeof normalize_lookup_params>}}
  */
 export function project_lookup_list_request(request, { env }) {
   const params = normalize_lookup_params(request, env);
