@@ -1,0 +1,708 @@
+{
+  "tools": {
+    "eslint": "9.39.4",
+    "eslint-plugin-obsidianmd": "0.3.0",
+    "globals": "17.15.1",
+    "obsidian": "1.16.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.77.0"
+  },
+  "contracts": {
+    "barrel_names": 351,
+    "checked": 33,
+    "failures": [],
+    "diagnostics": []
+  },
+  "plugins": {
+    "smart-connections-obsidian": {
+      "minAppVersion": "1.8.7",
+      "typescript": 160,
+      "errors": 47,
+      "warnings": 2544,
+      "by_code": {
+        "TS2538": 18,
+        "@typescript-eslint/no-unsafe-assignment": 457,
+        "@typescript-eslint/no-unsafe-member-access": 1292,
+        "@typescript-eslint/no-unsafe-return": 112,
+        "@typescript-eslint/no-unsafe-argument": 140,
+        "@typescript-eslint/no-unsafe-call": 531,
+        "TS2532": 3,
+        "TS2339": 83,
+        "@typescript-eslint/no-deprecated": 8,
+        "@typescript-eslint/no-unused-expressions": 3,
+        "@typescript-eslint/no-floating-promises": 20,
+        "TS2503": 1,
+        "TS2741": 1,
+        "@typescript-eslint/await-thenable": 2,
+        "TS2416": 1,
+        "TS2684": 1,
+        "TS2739": 1,
+        "TS2740": 2,
+        "TS2307": 2,
+        "TS2554": 6,
+        "TS2531": 6,
+        "TS2345": 9,
+        "TS2304": 5,
+        "TS18047": 14,
+        "no-undef": 2,
+        "import/no-extraneous-dependencies": 2,
+        "obsidianmd/ui/sentence-case": 4,
+        "@typescript-eslint/no-misused-promises": 13,
+        "no-unsanitized/property": 3,
+        "@microsoft/sdl/no-inner-html": 2,
+        "TS2551": 3,
+        "TS2349": 1,
+        "TS2611": 1,
+        "TS2571": 1,
+        "TS8024": 1
+      },
+      "files": {
+        "migrations/migrate_connections_display_settings.js": [
+          43,
+          "36f676fb4b21e3ec31fad1cb02fcedfde1aeedb17cfcdb1e3e92d17c5dfe96c5"
+        ],
+        "migrations/migrate_hidden_connections.js": [
+          21,
+          "e8240ce727ebd0c0ff5eaccb62e535aaa7b71f2fdd4f2525511b00841185f8e6"
+        ],
+        "smart_env.config.js": [
+          0
+        ],
+        "src/actions/connections-list-item/hide.js": [
+          30,
+          "ec8229ad07430d7b2f88a027dbf767a29492ee8862fde0baeba098c16591f2ae"
+        ],
+        "src/actions/connections-list-item/toggle_pinned.js": [
+          42,
+          "0511825c4c5e37314b8d8f73c6b23ed537a585b9a894201af55dbee644a23848"
+        ],
+        "src/actions/connections-list/copy_as_links.js": [
+          6,
+          "5963ab6ae444185f4a448ae23a1c1b087c12933d5be82275997f3ebe8b0f526e"
+        ],
+        "src/actions/connections-list/get_results.js": [
+          31,
+          "119315cd190e53729d37c74293622c9444baebe0ac75f01634435d2c16882907"
+        ],
+        "src/actions/connections-list/open_help.js": [
+          5,
+          "4994f52ec14fc56a065ed72204fdb5fc060e9c633b879c1fc10362c8ed14209d"
+        ],
+        "src/actions/connections-list/open_random_connection.js": [
+          74,
+          "ab086ce610862b166e522a3a54ed030ffac53bc3b223d44a99623fab90d18de8"
+        ],
+        "src/actions/connections-list/open_settings.js": [
+          19,
+          "362cc99645db7126192e7a6f47d261e27109492cd9ef4e3527511d53ba51fdd0"
+        ],
+        "src/actions/connections-list/open_view.js": [
+          14,
+          "42c1e4903280944fa7789e5081be94e0a0686a3ab4c915ef597ff0bd667f0404"
+        ],
+        "src/actions/connections-list/pre_process.js": [
+          66,
+          "91da4ef00ceae22f5b0a4cccf3caffeb40b0e20b87bff662d20f7ad0673cfe1b"
+        ],
+        "src/actions/connections-list/refresh.js": [
+          8,
+          "5b8dc9ba04797177c38ddc1b140aee5b888e875d2df4b0f3e87bea0676e8c4b6"
+        ],
+        "src/actions/connections-list/select_target.js": [
+          15,
+          "1b031cead98a1db2b7723c76c09887de488813b97d5f499e0258b5d1e1ea3ffa"
+        ],
+        "src/actions/connections-list/send_to_context.js": [
+          2,
+          "5ac4ffb0add282c7ca05126ac3afaf59b2017226cff4aa910b738231e77bd561"
+        ],
+        "src/actions/connections-list/send_to_smart_graph.js": [
+          3,
+          "24b99dd7a085119a38e0e122e216486dcba6b6b189e84683ba10185e12acdb46"
+        ],
+        "src/actions/connections-list/set_graph_component.js": [
+          50,
+          "443379eec728f808e612d52c9ce281b0515bf07c2834abfe80e99135c1e82ae8"
+        ],
+        "src/actions/connections-list/toggle_expanded.js": [
+          11,
+          "0938ac3f7da1a92f9d4d26d98da3de253fd79827aa5fdca4021c8fd8f8a9148d"
+        ],
+        "src/actions/connections-list/toggle_footer_connections.js": [
+          28,
+          "539c44faa5c62ef8a58e43037e812b96ee0548ac30c9df22c8fb897335a77b24"
+        ],
+        "src/actions/connections-list/toggle_paused.js": [
+          2,
+          "74d464a9805ab501718735ae88213deb3d3db061195ce0b1f51c5bf2cb512ab4"
+        ],
+        "src/actions/connections-list/unhide_all.js": [
+          20,
+          "91a182ad3ef925acb355432194fef6d24ce807b1593ea47e81687e3450027a35"
+        ],
+        "src/actions/connections-list/unpin_all.js": [
+          23,
+          "07a6dc61c16a7129373b127b5f694d92d61be547a6c71c2a1be6298eb99d75e5"
+        ],
+        "src/actions/connections-target/blocks.js": [
+          64,
+          "e6c90bedd56382df089ecb499919bec1d3e5be7f992759631bcad2a6e1231db9"
+        ],
+        "src/actions/connections-target/history.js": [
+          52,
+          "5895e7cbb525b2ddc172f525a8751b8b47c78251abd49be1c48fe0bd92b683fb"
+        ],
+        "src/actions/env/insert_connections_codeblock.js": [
+          8,
+          "72ca3c0121b9efab3c00dd7a409d86375d02a472d131da77898c72ad0e6b8766"
+        ],
+        "src/actions/source/view_connections.js": [
+          59,
+          "05538d2ac29e802e856e7fdef98f01811d8aa4b93e9d67bce7d76c0dfc2f883e"
+        ],
+        "src/collections/connections_lists.js": [
+          84,
+          "032af9828d07b604a16f8fe02bcab1e32c5e91c399221080fc246a29ecdff6a6"
+        ],
+        "src/components/connections-graph/v1.js": [
+          492,
+          "e79544096b79792250c02d5aec96042a71c09dd9f14be055dc6597b22c71b2b8"
+        ],
+        "src/components/connections-graph/v1.util.js": [
+          25,
+          "19dbc095e958c86eea02620b848f1a03d2f8edf8c6d95df802dce425561b4b25"
+        ],
+        "src/components/connections-list-item/v3.js": [
+          184,
+          "0c10300af35d28c3016d2969c60f1d7986baf7700bf6c184d578d2545154e29c"
+        ],
+        "src/components/connections-list/v3.js": [
+          3,
+          "a09251b17a1fc57051400af265175861f8940e0fb6dc46a39d31dad9a7882c2a"
+        ],
+        "src/components/connections-list/v4.js": [
+          3,
+          "a09251b17a1fc57051400af265175861f8940e0fb6dc46a39d31dad9a7882c2a"
+        ],
+        "src/components/connections-settings/header.js": [
+          52,
+          "8f43814fa3a8fbf611d769522a812cb92cc75ea2c5de7efd23b6b923eeb1e86d"
+        ],
+        "src/components/connections-settings/lookup_callout.js": [
+          40,
+          "5de85c8567cc38662aff0d7a67ed2934d65f8781bb8ce255d8cd4c268e55fd69"
+        ],
+        "src/components/connections-view/v3.js": [
+          187,
+          "5a81bdf3ebccb42b7a9fae24f7ae3be2c426d76d02a2e71b7855d49ae45a66c0"
+        ],
+        "src/components/connections_codeblock.js": [
+          45,
+          "9074b0e2f2abe77745d3ede9ba65230eff9150dc81733b3cf7505e045946f487"
+        ],
+        "src/components/connections_footer_view.js": [
+          44,
+          "67591c6a82d49cc8015825230b121c6870ec1d6107bcc11d0d8454277bda9b81"
+        ],
+        "src/components/connections_list.js": [
+          41,
+          "cb419417babf456201de9e9ffdee5cd52f0842eea30c2fc481caa348928230b8"
+        ],
+        "src/components/connections_results.js": [
+          78,
+          "05ef283508ae5ced4bc21a3d311ef2dde478136ece0ec017f76d0bce5f4e2cba"
+        ],
+        "src/imports.d.ts": [
+          0
+        ],
+        "src/items/connections_list.js": [
+          96,
+          "e2e6899e90eeaccca7b87552453eab40ba697e4ee552c61cb5b381af0909bdfc"
+        ],
+        "src/main.js": [
+          33,
+          "39cec808bd54820873b7b2dcaea0dfd1200a59d0bede4ddfe9118ef2559381f7"
+        ],
+        "src/utils/add_icons.js": [
+          0
+        ],
+        "src/utils/banner.js": [
+          0
+        ],
+        "src/utils/build_connections_codeblock.js": [
+          0
+        ],
+        "src/utils/build_connections_query_params.js": [
+          33,
+          "bc3b778387c2e372894db6c9c99d25a40729b0226a0a609bae3d1b7820c636b7"
+        ],
+        "src/utils/connections_context_items.js": [
+          5,
+          "d11b3962b387d3a12de03d458627618ecfd10dd7675bf2b80d90023344609ecf"
+        ],
+        "src/utils/connections_list_item_state.js": [
+          8,
+          "25cbf0545624fecfd3a7bcb66bdcef272900772f861781634c96f3bd92a5f13c"
+        ],
+        "src/utils/connections_tool_schemas.js": [
+          0
+        ],
+        "src/utils/context_lines.js": [
+          39,
+          "3b8f5260103d4a7d4440b83e3bda9781a24b7c55aed84eeadd10b3cbfa71c805"
+        ],
+        "src/utils/copy_connections_filter.js": [
+          15,
+          "1cd0864ac6b2481608e38a169f0b5e6bed7749ba63dccde5c41d20b444870857"
+        ],
+        "src/utils/filter_hidden_results.js": [
+          3,
+          "d2522c04f7200629a2186b0673c8edb7df13448a431ccb65147ae1b74560ee36"
+        ],
+        "src/utils/format_connections_as_links.js": [
+          23,
+          "af3d1427aa78043b71ce929446750aca88cb51b33d6ab1a243a9c8f6b2018fbc"
+        ],
+        "src/utils/get_connections_empty_state_markdown.js": [
+          9,
+          "c21a748b39813400bb0ed3df2af47bb47564d644148691c314a1e31ec69e494e"
+        ],
+        "src/utils/get_graph_connections_results.js": [
+          19,
+          "09182578cac079906c587dbee7f9cf96170c23fe93cc1ccdcf4eeebe98a53d3d"
+        ],
+        "src/utils/get_random_connection.js": [
+          29,
+          "ecf7a150396378d8f5283a81097aff53fab995e6288cbbf7ea7048719a1ca71b"
+        ],
+        "src/utils/get_visible_connections_results.js": [
+          34,
+          "9e5753c512f725608215f41ec2414c6b3f2fdce26990b2ddf1d8aec182c4fa54"
+        ],
+        "src/utils/insert_settings_after.js": [
+          3,
+          "89c9f9bd21308e304bf821074ac78c2f2425d1ce78a895070af86d14023908f0"
+        ],
+        "src/utils/pause_controls.js": [
+          0
+        ],
+        "src/utils/process_for_rendering.js": [
+          0
+        ],
+        "src/utils/resolve_dropped_connections_targets.js": [
+          38,
+          "1298a3f8181dc6f0f178f9d475f38e719ede6862cca2c3b19fa2d4026c72fc1c"
+        ],
+        "src/views/connections_codeblock.js": [
+          77,
+          "34bc6e55e749591b745011ca0603d981c845d70719f28668eb48ca92285a5927"
+        ],
+        "src/views/connections_footer_deco.js": [
+          24,
+          "2e0a7a52a6637f3df9e2d1436f7118720ec2d75305dc36882d52721ef2b1101e"
+        ],
+        "src/views/connections_footer_view.js": [
+          138,
+          "227ff3f813fa2177a77f8e21f840cec2093a97e8782371e82b7d7661e11a37fa"
+        ],
+        "src/views/connections_item_view.js": [
+          114,
+          "fe62e1f799ed9d0f7fd0b4698f6a5f11e63dc2068a047a14e56c613fa76d93ec"
+        ],
+        "src/views/release_notes_view.js": [
+          0
+        ],
+        "src/views/settings_tab.js": [
+          37,
+          "705c147bb39b71eb52f9956f859dab1c7e4465f9133ad8b7ec945b46bae1f0ad"
+        ]
+      }
+    },
+    "smart-context-obsidian": {
+      "minAppVersion": "1.8.7",
+      "typescript": 324,
+      "errors": 21,
+      "warnings": 2804,
+      "by_code": {
+        "@typescript-eslint/no-unsafe-assignment": 530,
+        "@typescript-eslint/no-unsafe-member-access": 1298,
+        "@typescript-eslint/no-unsafe-return": 163,
+        "@typescript-eslint/no-unsafe-call": 541,
+        "@typescript-eslint/no-unsafe-argument": 226,
+        "TS2339": 173,
+        "@typescript-eslint/no-unused-vars": 6,
+        "TS2571": 7,
+        "TS2345": 15,
+        "TS2307": 1,
+        "TS2741": 2,
+        "import/no-extraneous-dependencies": 1,
+        "TS2353": 1,
+        "TS2503": 2,
+        "TS2739": 5,
+        "TS2684": 12,
+        "TS2554": 8,
+        "TS2559": 1,
+        "obsidianmd/ui/sentence-case": 7,
+        "@typescript-eslint/no-floating-promises": 10,
+        "TS18046": 12,
+        "TS2531": 1,
+        "TS18047": 49,
+        "TS18048": 9,
+        "obsidianmd/prefer-active-doc": 33,
+        "TS2349": 4,
+        "TS2322": 10,
+        "@typescript-eslint/no-misused-promises": 9,
+        "TS2416": 4,
+        "TS2515": 1,
+        "TS2551": 1,
+        "TS2351": 3,
+        "TS2694": 3,
+        "@typescript-eslint/await-thenable": 1
+      },
+      "files": {
+        "smart_env.config.js": [
+          1,
+          "e71e8b8e76febf3fc0f0f5c296725798f6c4f1217e0cdb95ba673fd9182719da"
+        ],
+        "src/actions/connections-list/send_to_context.js": [
+          19,
+          "8148cb740722c0a800fb21a4646fed61111b092f8c7a699d379e889a8a5cf3f9"
+        ],
+        "src/actions/context/convert_to_named.js": [
+          45,
+          "540ab9cdcc8873d189d0cccdd1291972d2a8192b0ecedd0f5abc6984fe262d47"
+        ],
+        "src/actions/context/copy_at_depth.js": [
+          1,
+          "5ed00e7e4efd3ff57019e528c5581e33afa207cdf8abf2bb635a36008da3c763"
+        ],
+        "src/actions/context/delete_context.js": [
+          7,
+          "d9a64e1d9b5fe31c78541f7db5f18792040e3ac5b7245dcefa829f458f9a459e"
+        ],
+        "src/actions/context/make_copy.js": [
+          31,
+          "5cd7e7370deaa28df97be0988f545c26d9bb83fae579098b2a9eac5f09e4da4d"
+        ],
+        "src/actions/context/open_builder.js": [
+          12,
+          "c515c375763f265be46a833155933cac636bc0723c1c12be35713a66a9c6e475"
+        ],
+        "src/actions/context/open_builder_view.js": [
+          3,
+          "37917c5c6ec9b2c2ce6d201d462a82807ff22f4b483de230e78afd062dfe590d"
+        ],
+        "src/actions/context/open_codeblock_builder.js": [
+          0
+        ],
+        "src/actions/context/open_codeblock_help.js": [
+          0
+        ],
+        "src/actions/context/open_copy_depth_selector.js": [
+          6,
+          "fab9b880c0b9807152fb9f92ddf4e85795cdcca38d11bd29ab638b8d1c7f695f"
+        ],
+        "src/actions/context/parse_codeblock.js": [
+          22,
+          "81e163ec9e553bcfd30f2f6c79d68d37c2670385adb9e5d98f161d84c3a2e15c"
+        ],
+        "src/actions/context/toggle_lock.js": [
+          10,
+          "c1b5568e1dadd859157001be136fd796c9884acd2cb0ae345ca48e0d96e3d83a"
+        ],
+        "src/actions/env/copy_folder_to_clipboard.js": [
+          29,
+          "725f97c9403b884cc9f6c703a5be968b9e262b24254c83d1acaf3d272d3a219e"
+        ],
+        "src/actions/env/copy_selected_folders_to_clipboard.js": [
+          18,
+          "d352c3e001e923387417d245bc8daa1ceb9c80c800992e0b532a94038be7044a"
+        ],
+        "src/actions/env/copy_selected_notes_to_clipboard.js": [
+          20,
+          "9084b3ecf19e0322b44db8b0603382315f424f4816a48279aae76a983b08d60e"
+        ],
+        "src/actions/env/open_file_selection_in_context_builder.js": [
+          24,
+          "723aa6d5e959e41fc4071fdcbd4c9382200b7a6e61494d0fb1d32affdeade595"
+        ],
+        "src/actions/env/open_folder_in_context_builder.js": [
+          27,
+          "a94eb76c6842e6b8cfaed781ec3a2653115369193dee54254c6af8f59b520a85"
+        ],
+        "src/actions/lookup-list/send_to_smart_context.js": [
+          12,
+          "51f3a0064b193795940607ceb7df9506456db94c798c499359f835bad19756a6"
+        ],
+        "src/actions/smart-contexts/insert_codeblock.js": [
+          26,
+          "ecbb96d61f68f1d29680cac48be674e221caf50093b375ec8b7b4f9d59e08979"
+        ],
+        "src/actions/smart-contexts/open_dashboard.js": [
+          14,
+          "5744d0774af14c1df784d75a54c7aaf2a6a4aa53541aa7b4bf23336d1b0fa7dd"
+        ],
+        "src/actions/smart-contexts/open_new.js": [
+          45,
+          "9ecfd385acccc3100f2cd1dabc804b8c1d37f007f1105eea322d9ebef2bb9d05"
+        ],
+        "src/actions/smart-contexts/open_onboarding.js": [
+          7,
+          "f54f980b1e35af0d410ad70cbcf9c300a66b889d095c130b0c036a45f1987b33"
+        ],
+        "src/actions/source/copy_current.js": [
+          42,
+          "03774ac2c372f4f2cbb174ee08fd1a1963db969bbc1f1cb78385a9503699e173"
+        ],
+        "src/actions/source/get_context.js": [
+          30,
+          "134e3b3a43424a4a947a850555f833b9b9cd1f215aba2cf7826b39903626facb"
+        ],
+        "src/actions/source/open_copy_current_menu.js": [
+          98,
+          "5e03923988217c1910267615518b159c95cbc971b6febc347c044baf8361ecab"
+        ],
+        "src/collections/smart_contexts.js": [
+          5,
+          "e2087f1f8fc5d867a9b7ab7730fb3d6f2d409c84f2ccedbd2e84544a9469beae"
+        ],
+        "src/components/context/codeblock.js": [
+          83,
+          "6f22b6e80ee07909e43d4afb11e2702a502c7e61ae7377005bae46a9a6792307"
+        ],
+        "src/components/smart-context/actions.js": [
+          36,
+          "49962ad434bcab782bf325990a98d7275e7c90a64b3f176a4151cacc3865e314"
+        ],
+        "src/components/smart-context/builder.js": [
+          203,
+          "8e3ff6894b33b392bf974cf7554ee50aca3f2bf58c65d13a8959be2eecfb585a"
+        ],
+        "src/components/smart-context/builder_primary_control.js": [
+          114,
+          "d3372d815bf0d2b8ab39120c93d45ea541f8b750ec6897aef3c0fdb7a14e4741"
+        ],
+        "src/components/smart-context/builder_summary.js": [
+          114,
+          "322616d74bbeab912b33db7f5bf79bc982c904ce3a31eb0e0902bfe6f0df45b4"
+        ],
+        "src/components/smart-context/builder_tree.js": [
+          384,
+          "7d4fb9e18c44e916ef1d0fc7379260be875e7fc95b4ea2aac45192b41450830e"
+        ],
+        "src/components/smart-context/builder_view_header.js": [
+          72,
+          "f41d4b1d8e5eb519c29e319acf415c249d576388a5890d48eb1e0ff3381d5732"
+        ],
+        "src/components/smart-context/list.js": [
+          97,
+          "64df2011db4b84c34a20f3c5c9cd8105b8ce7525b8935b9959b3dae49222d304"
+        ],
+        "src/components/smart-context/list_item.js": [
+          148,
+          "fe97d5adf1c87dd98adcdc00c0a6fb052c4f504cd082123abb74b5229d58981e"
+        ],
+        "src/components/smart-context/rules_list.js": [
+          118,
+          "98d0db45aab6df4cfc2ced6d3cdfed3c97d1bda79029f1a64eb09fd7686d5d6c"
+        ],
+        "src/components/smart-context/settings_tab.js": [
+          23,
+          "86cead3ec70939cdc62b46056e656864079f8f1e6fdd02a229530a8195b8eaca"
+        ],
+        "src/default.config.js": [
+          1,
+          "f29ded961bacf409fa0b98a3e024ad2cdc1addcf754294e9089245972ee643fd"
+        ],
+        "src/imports.d.ts": [
+          0
+        ],
+        "src/main.js": [
+          78,
+          "93810d7e1a31ad9cced7646790d233d5657ef94473e3d42ed6274ab2f1596891"
+        ],
+        "src/modals/context_builder.js": [
+          155,
+          "ee0530d9af7f1b59356a89bfd2b5cd5affe2c360282e903c6ae90bc6d1693f8b"
+        ],
+        "src/modals/copy_context_modal.js": [
+          147,
+          "bed7136ed603be0a38b49b87adb3c017c2cde6b0c2e7162cf509cfa4d3d140c8"
+        ],
+        "src/modals/folder_select_modal.js": [
+          16,
+          "2c6d35486a596699ff6fbac6427fd584fdf41336d79a952cf350de21c4c1f967"
+        ],
+        "src/utils/actions_utils.js": [
+          10,
+          "95a2a4f0c6bcadc42b89b53ae98632dbdcd71f05a9b3cdbfe59e60d5ce3a49f1"
+        ],
+        "src/utils/build_codeblock_entries.js": [
+          13,
+          "b007a95711bec6a1e8d61f04649573ea569a25304525cb83064721ca0c241223"
+        ],
+        "src/utils/codeblock_folder_utils.js": [
+          15,
+          "e5040028e4ef96fbd216146855e00eda3f38c449f43afafe326be1cf8aeedffc"
+        ],
+        "src/utils/commands_helpers.js": [
+          100,
+          "c55e6d39dde5803d3e3e34bbca653b390b58a6fde7d6a2deaa850dd48a502f95"
+        ],
+        "src/utils/context_codeblock_constants.js": [
+          0
+        ],
+        "src/utils/context_codeblock_utils.js": [
+          28,
+          "224d933b0143d471db27ea80083c1604cae49a17fb438295176eab09e13e1aee"
+        ],
+        "src/utils/context_output_guard.js": [
+          32,
+          "bbdb1e8b41f9e47a6c65a0198191531e787f7b5615f16129bc789ef6b53af021"
+        ],
+        "src/utils/context_suggestions.js": [
+          47,
+          "be6f742fbf5c061924cbfb62222bd3250939c05d5edee7b91b2e0a283ebed2e7"
+        ],
+        "src/utils/copy_context_depth.js": [
+          107,
+          "0add51a45e8772c59f29a8a8053b70eda76b2dc82e70e6f3a08f713179efd2bc"
+        ],
+        "src/utils/folder_selection.js": [
+          9,
+          "0fcd061aa4cbc1f6e0a5981a733acf8edde9b3991c90578c2fe2b737ebd99bc5"
+        ],
+        "src/utils/get_selected_context_item_keys.js": [
+          20,
+          "80c9d1cc08d66a48579916f9874a7bfd6b259d73329bced29043a9e2143d6a6a"
+        ],
+        "src/utils/get_selected_note_keys.js": [
+          0
+        ],
+        "src/utils/link_graph_context_items.js": [
+          63,
+          "2f90c217e1a33ac56e60ca9d49e24275885034d5b042961742ff2b0b93dca94e"
+        ],
+        "src/utils/named_context_utils.js": [
+          22,
+          "e1ecc7e5531a5a6947acdef422ef1bbc732de1eb825c12d536fd745f4c373ea7"
+        ],
+        "src/utils/pure_utils.js": [
+          32,
+          "b89a10aae558295814b86e6a5adbcc6bc4d63d042be2382daf01705eb522d2cd"
+        ],
+        "src/utils/register_context_codeblock_processors.js": [
+          90,
+          "74389b28122131da8c8946459fdfbf0fd60bc518423db6bb2cfb538e90869a49"
+        ],
+        "src/utils/resolve_dropped_context_item_keys.js": [
+          37,
+          "0f05c91ddae9eb4504f4150b3f67234b5dd7b6d437f3fd7d0fa906633fdb11e5"
+        ],
+        "src/utils/show_stats_notice.js": [
+          13,
+          "9b0c53d34a9782ef3536b099830d435584991a8056372b38ed9d7e1a72805206"
+        ],
+        "src/views/context_builder_view.js": [
+          147,
+          "5c7a7346e36d71eda31b647626c143a6ebcc0523569328f2fd3dc1b85606ddda"
+        ],
+        "src/views/contexts_dashboard_view.js": [
+          8,
+          "aaac8d7be725e64865f602f0893aab3b99dbbc7d5c0ebeddc8580198cfab3f65"
+        ],
+        "src/views/release_notes_view.js": [
+          0
+        ],
+        "src/views/settings_tab.js": [
+          13,
+          "238502e2aaaef81aeb2e51846f40ca1710701cc70382d56fbf9cab532b27e10c"
+        ]
+      }
+    },
+    "smart-lookup-obsidian": {
+      "minAppVersion": "1.8.7",
+      "typescript": 19,
+      "errors": 9,
+      "warnings": 18,
+      "by_code": {
+        "@typescript-eslint/no-unsafe-assignment": 4,
+        "@typescript-eslint/no-unsafe-member-access": 8,
+        "@typescript-eslint/no-unsafe-call": 6,
+        "TS2345": 2,
+        "TS2339": 6,
+        "TS2322": 2,
+        "TS18047": 2,
+        "@typescript-eslint/no-floating-promises": 8,
+        "TS2554": 1,
+        "@typescript-eslint/await-thenable": 1,
+        "TS2531": 2,
+        "TS18048": 2,
+        "TS2420": 1,
+        "TS2551": 1
+      },
+      "files": {
+        "index.js": [
+          0
+        ],
+        "smart_env.config.js": [
+          0
+        ],
+        "src/actions/lookup-list/query.js": [
+          0
+        ],
+        "src/actions/lookup-list/send_to_smart_context.js": [
+          0
+        ],
+        "src/actions/lookup-list/send_to_smart_graph.js": [
+          0
+        ],
+        "src/actions/lookup/open_help.js": [
+          0
+        ],
+        "src/actions/lookup/open_settings.js": [
+          0
+        ],
+        "src/actions/lookup/open_view.js": [
+          12,
+          "2405c4ebc5671fb815f85a10b21db3be919a05c181913ce44172ab7f45b25458"
+        ],
+        "src/collections/lookup_lists.js": [
+          0
+        ],
+        "src/components/lookup/item_view.js": [
+          10,
+          "347127343e09ceef922d2de67db0e402cd001048464106173cf1d4083e9d6583"
+        ],
+        "src/components/lookup/v3/list.js": [
+          3,
+          "307a3dc9b3a3acb5ef4a755b2cb7676e3f3b238e8701fdb717159034512a11e8"
+        ],
+        "src/components/lookup/v3/list_item.js": [
+          8,
+          "ee99913deea8bdc21ef0a7e3073560a122660e959e2064827498e9477ba225b6"
+        ],
+        "src/imports.d.ts": [
+          1,
+          "d5243607f8d09dc30c870e4131d30998cb29491650d116311e7ece1ec69bcb63"
+        ],
+        "src/main.js": [
+          12,
+          "e92e94a31297aa80ae9bd22d4de9a0464e5414d73b42d714e782c35e29c65bc5"
+        ],
+        "src/utils/lookup_query_utils.js": [
+          0
+        ],
+        "src/views/lookup_item_view.js": [
+          0
+        ],
+        "src/views/release_notes_view.js": [
+          0
+        ],
+        "src/views/settings_tab.js": [
+          0
+        ]
+      }
+    }
+  }
+}
