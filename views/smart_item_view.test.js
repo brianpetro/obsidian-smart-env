@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
+import { SmartItemView } from './smart_item_view.js';
 
 function event_target() {
   const listeners = new Map();
@@ -103,22 +102,9 @@ function create_fixture(before_constructor) {
   const container = doc.createElement('div'), content = doc.createElement('div');
   container.append(doc.createElement('div'), content); doc.body.append(container);
   const app = { workspace: { rootSplit: root, leftSplit: left, rightSplit: right, floatingSplit: floating } };
-  const leaf = { getRoot: () => branch };
+  const leaf = { getRoot: () => branch, containerEl: container, register: fn => cleanups.push(fn) };
   app.workspace.activeLeaf = leaf;
   before_constructor?.(doc);
-  const context = vm.createContext({
-    console, Platform: { isMobile: false },
-    ItemView: class {
-      constructor(leaf) { this.leaf = leaf; this.containerEl = container; }
-      register(callback) { cleanups.push(callback); }
-    },
-  });
-  const file_url = new URL('./smart_item_view.js', import.meta.url);
-  const source = readFileSync(file_url, 'utf8')
-    .replace(/^import[\s\S]*?;\r?\n/gm, '')
-    .replace(/^export /gm, '');
-  vm.runInContext(source, context, { filename: file_url.pathname });
-  const SmartItemView = vm.runInContext('SmartItemView', context);
   const view = new SmartItemView(leaf, { app, env: {} }); leaf.view = view;
   return {
     app, doc, root, left, right, leaf, view, container, content,

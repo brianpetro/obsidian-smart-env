@@ -5,6 +5,7 @@ import { SmartFs } from 'smart-file-system';
 import { MarkdownSourceContentAdapter } from 'smart-sources/adapters/markdown_source.js';
 import { SmartEnv } from '../../smart_env.js';
 import { ObsidianFsAdapter } from '../adapters/smart-fs/obsidian.js';
+import { SmartBlocks } from './smart_blocks.js';
 import smart_sources, { SmartSources } from './smart_sources.js';
 
 test('source discovery is deferred and both inventories reflect the final sync', async () => {
@@ -86,36 +87,15 @@ test('deleted source tombstones enter the adapter write chain immediately', asyn
   await collection._deleted_source_tombstone_promise;
 });
 
-test('embed_queue excludes deselected blocks with stale queue flags', () => {
-  const parent = {
-    key: 'Notes/Test.md#Parent',
-    _queue_embed: true,
-    should_embed: false,
-  };
-  const child = {
-    key: 'Notes/Test.md#Parent#{1}',
-    _queue_embed: false,
-    should_embed: true,
-  };
-  const source = {
-    key: 'Notes/Test.md',
-    _queue_embed: false,
-    should_embed: false,
-    blocks: [parent, child],
-  };
-  const vector_checks = [];
-  const collection = {
-    _embed_queue_ready: false,
-    _embed_queue: [],
-    items: {
-      [source.key]: source,
-    },
-    embeddings: {
-      get_active_file_info() { return {}; },
-      has_current_vector_ref() { return false; },
-    },
-    block_collection: {
+for (const Collection of [SmartSources, SmartBlocks]) {
+  test(`${Collection.name}.embed_queue excludes deselected blocks with stale queue flags`, () => {
+    const parent = { key: 'Notes/Test.md#Parent', _queue_embed: true, should_embed: false };
+    const child = { key: 'Notes/Test.md#Parent#{1}', _queue_embed: false, should_embed: true };
+    const source = { key: 'Notes/Test.md', should_embed: false, blocks: [parent, child] };
+    const vector_checks = [];
+    const block_collection = {
       settings: { embed_blocks: true },
+      items: { [parent.key]: parent, [child.key]: child },
       embeddings: {
         get_active_file_info() { return {}; },
         has_current_vector_ref(block) {
@@ -123,19 +103,21 @@ test('embed_queue excludes deselected blocks with stale queue flags', () => {
           return false;
         },
       },
-    },
-  };
-  const get_embed_queue = Object.getOwnPropertyDescriptor(
-    SmartSources.prototype,
-    'embed_queue',
-  ).get;
+    };
+    const collection = Collection === SmartBlocks
+      ? block_collection
+      : {
+        items: { [source.key]: source },
+        embeddings: { get_active_file_info: () => ({}), has_current_vector_ref: () => false },
+        block_collection,
+      };
+    const queue = Reflect.get(Collection.prototype, 'embed_queue', collection);
 
-  const embed_queue = get_embed_queue.call(collection);
-
-  assert.deepEqual(embed_queue.map((item) => item.key), [child.key]);
-  assert.equal(parent._queue_embed, false);
-  assert.deepEqual(vector_checks, [child.key]);
-});
+    assert.deepEqual(queue.map(item => item.key), [child.key]);
+    assert.equal(parent._queue_embed, false);
+    assert.deepEqual(vector_checks, [child.key]);
+  });
+}
 
 test('reindex_embeddings persists cleared refs before deleting files and re-imports every persistent source', async () => {
   const calls = [];

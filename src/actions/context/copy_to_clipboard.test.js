@@ -11,26 +11,14 @@ for (const [copy_type, action] of Object.entries({
   test(`${copy_type} copy updates both usage fields only after successful copies`, async (t) => {
     const written = [];
     let reject_copy = false;
-    const globals = {
-      navigator: { clipboard: { writeText: async (text) => {
-        if (reject_copy) throw new Error('Clipboard denied');
-        written.push(text);
-      } } },
-      window: undefined,
-      document: undefined,
-    };
-    const originals = Object.fromEntries(Object.keys(globals).map((key) => [
-      key, Object.getOwnPropertyDescriptor(globalThis, key),
-    ]));
-    t.after(() => {
-      for (const [key, descriptor] of Object.entries(originals)) {
-        if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-        else delete globalThis[key];
-      }
-    });
-    for (const [key, value] of Object.entries(globals)) {
-      Object.defineProperty(globalThis, key, { configurable: true, value });
-    }
+    t.mock.getter(globalThis, 'navigator', () => ({
+      clipboard: {
+        async writeText(text) {
+          if (reject_copy) throw new Error('Clipboard denied');
+          written.push(text);
+        },
+      },
+    }));
 
     const items = [{ key: 'Note.md', data: {} }];
     let save_calls = 0;
@@ -71,5 +59,25 @@ for (const [copy_type, action] of Object.entries({
     assert.equal(ctx.data.last_used_at >= before_copy, true);
     assert.equal(ctx.data.usage_ct, 9);
     assert.equal(save_calls, 2);
+  });
+}
+
+for (const [files, chars, params, expected] of [
+  [2, 120, {}, '2 file(s), 120 chars'],
+  [1, 456, { max_depth: 3 }, '1 file(s), 456 chars, depth≤3'],
+  [4, 120000, { max_depth: 2, exclusions: { headings: 2, blocks: 1 } },
+    '4 file(s), ~120k chars, depth≤2, 3 section(s) excluded'],
+]) {
+  test(`context copy reports ${expected}`, async t => {
+    t.mock.getter(globalThis, 'navigator', () => ({ clipboard: { async writeText() {} } }));
+    const notices = [];
+    const ctx = {
+      context_items: { filter: () => Array(files) },
+      get_text: async () => 'x'.repeat(chars),
+      record_usage() {},
+      emit_event(key, event) { notices.push([key, event.message]); },
+    };
+    assert.equal(await copy_to_clipboard.call(ctx, params), true);
+    assert.deepEqual(notices, [['context:copied', `Copied to clipboard! (${expected})`]]);
   });
 }

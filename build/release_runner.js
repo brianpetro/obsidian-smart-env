@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import readline from 'readline';
+import readline from 'node:readline';
 import { exec } from 'child_process';
 import {
   log_github_error,

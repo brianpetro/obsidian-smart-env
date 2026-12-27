@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SmartContext } from './smart_context.js';
+import { SmartContexts } from '../collections/smart_contexts.js';
 import { create_context } from '../../test/_smart_context.mjs';
 
 test('add_item allows block when parent source is not included', () => {
-  const ctx = create_context({});
+  const ctx = create_context();
 
-  SmartContext.prototype.add_item.call(ctx, 'notes/a.md#Heading');
+  ctx.add_item('notes/a.md#Heading');
 
   assert.equal('notes/a.md#Heading' in ctx.data.context_items, true);
   assert.equal('notes/a.md' in ctx.data.context_items, false);
@@ -19,10 +19,10 @@ test('add_item allows block when parent source is not included', () => {
 });
 
 test('add_item preserves explicit folder kind and treats extensionless paths as sources', () => {
-  const ctx = create_context({});
+  const ctx = create_context();
 
-  SmartContext.prototype.add_item.call(ctx, 'README');
-  SmartContext.prototype.add_item.call(ctx, {
+  ctx.add_item('README');
+  ctx.add_item({
     key: 'archive.md',
     folder: true,
   });
@@ -47,7 +47,7 @@ test('add_item removes redundant block descendants when parent source is added',
     'notes/b.md#Heading': {},
   });
 
-  SmartContext.prototype.add_item.call(ctx, 'notes/a.md');
+  ctx.add_item('notes/a.md');
 
   assert.equal('notes/a.md' in ctx.data.context_items, true);
   assert.equal('notes/a.md#Heading' in ctx.data.context_items, false);
@@ -65,7 +65,7 @@ test('add_item preserves hierarchical named-context identity', () => {
     },
   });
 
-  SmartContext.prototype.add_item.call(source_ctx, 'Repo');
+  source_ctx.add_item('Repo');
 
   assert.equal('Repo/+mono' in source_ctx.data.context_items, true);
   assert.equal('Repo' in source_ctx.data.context_items, true);
@@ -78,7 +78,7 @@ test('add_item preserves hierarchical named-context identity', () => {
     },
   });
 
-  SmartContext.prototype.add_item.call(named_ctx, {
+  named_ctx.add_item({
     key: 'Repo',
     kind: 'named_context',
     named_context: true,
@@ -98,7 +98,7 @@ test('remove_by_path removes direct source and nested heading descendants', () =
     'notes/b.md': {},
   });
 
-  SmartContext.prototype.remove_by_path.call(ctx, 'notes/a.md');
+  ctx.remove_by_path('notes/a.md');
 
   assert.equal('notes/a.md' in ctx.data.context_items, false);
   assert.equal('notes/a.md#Heading' in ctx.data.context_items, false);
@@ -113,7 +113,7 @@ test('remove_by_path removes descendant blocks when parent source is not directl
     'notes/b.md': {},
   });
 
-  SmartContext.prototype.remove_by_path.call(ctx, 'notes/a.md');
+  ctx.remove_by_path('notes/a.md');
 
   assert.equal('notes/a.md#Heading' in ctx.data.context_items, false);
   assert.equal('notes/a.md#Heading{1}' in ctx.data.context_items, false);
@@ -134,11 +134,7 @@ test('remove_by_path preserves hierarchical named-context identity', () => {
     },
   });
 
-  const removed_keys = SmartContext.prototype.remove_by_path.call(
-    ctx,
-    'Repo',
-    { folder: true },
-  );
+  const removed_keys = ctx.remove_by_path('Repo', { folder: true });
 
   assert.deepEqual(removed_keys, ['Repo/a.md']);
   assert.equal('Repo/+mono' in ctx.data.context_items, true);
@@ -156,7 +152,7 @@ test('remove_by_path does not promote named context children in Core', () => {
     'other/c.md': {},
   });
 
-  const removed_keys = SmartContext.prototype.remove_by_path.call(ctx, 'notes/a.md');
+  const removed_keys = ctx.remove_by_path('notes/a.md');
 
   assert.deepEqual(removed_keys, []);
   assert.equal('named_ctx' in ctx.data.context_items, true);
@@ -165,53 +161,41 @@ test('remove_by_path does not promote named context children in Core', () => {
   assert.equal('other/c.md' in ctx.data.context_items, true);
 });
 
-test('emit_missing_context_item_event debounces duplicate warnings per context item', async () => {
+test('missing item warnings debounce and their action removes the referenced item', async () => {
   const missing_key = 'external:../missing-file.md';
-  const emitted = [];
-  const ctx = {
-    key: 'Note.md#codeblock',
-    data: {
-      context_items: {
-        [missing_key]: { key: missing_key },
-      },
-    },
-    emit_warning_event(event_key, payload) {
-      emitted.push({ event_key, payload });
-    },
-  };
+  const ctx = create_context({ [missing_key]: { key: missing_key }, 'Keep.md': {} });
+  ctx.data.key = 'Note.md#codeblock';
+  const warnings = [];
+  ctx.emit_warning_event = (event_key, payload) => warnings.push({ event_key, payload });
 
-  SmartContext.prototype.emit_missing_context_item_event.call(
-    ctx,
-    missing_key,
-    new Error('first failure'),
-    { debounce_ms: 5 },
-  );
-  SmartContext.prototype.emit_missing_context_item_event.call(
-    ctx,
-    missing_key,
-    new Error('second failure'),
-    { debounce_ms: 5 },
-  );
+  ctx.emit_missing_context_item_event(missing_key, new Error('first failure'), { debounce_ms: 5 });
+  ctx.emit_missing_context_item_event(missing_key, new Error('second failure'), { debounce_ms: 5 });
+  await new Promise(resolve => setTimeout(resolve, 25));
 
-  await new Promise((resolve) => setTimeout(resolve, 25));
-
-  assert.equal(emitted.length, 1);
-  assert.equal(emitted[0].event_key, 'smart_context:missing_item');
-  assert.equal(emitted[0].payload.missing_key, missing_key);
-  assert.equal(emitted[0].payload.error, 'Error: second failure');
-  assert.deepEqual(emitted[0].payload.btn_event_payload, {
+  assert.equal(warnings.length, 1);
+  const { event_key, payload } = warnings[0];
+  assert.equal(event_key, 'smart_context:missing_item');
+  assert.equal(payload.missing_key, missing_key);
+  assert.equal(payload.error, 'Error: second failure');
+  assert.equal(payload.btn_event_key, 'smart_contexts:remove_missing_item');
+  assert.deepEqual(payload.btn_event_payload, {
     collection_key: 'smart_contexts',
-    item_key: 'Note.md#codeblock',
+    item_key: ctx.key,
     missing_key,
   });
+
+  const events = [];
+  ctx.emit_event = key => events.push(key);
+  const contexts = { get: key => key === ctx.key ? ctx : null };
+  assert.equal(SmartContexts.prototype.remove_missing_item.call(contexts, payload.btn_event_payload), true);
+  assert.deepEqual(Object.keys(ctx.data.context_items), ['Keep.md']);
+  assert.ok(events.includes('context:missing_item_removed'));
 });
 
-
-
 test('add_item never persists legacy exclusion metadata', () => {
-  const ctx = create_context({});
+  const ctx = create_context();
 
-  SmartContext.prototype.add_item.call(ctx, {
+  ctx.add_item({
     key: 'notes/a.md',
     exclude: true,
   });

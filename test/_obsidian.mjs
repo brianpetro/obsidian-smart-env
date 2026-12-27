@@ -26,7 +26,13 @@ export const MarkdownRenderer = {};
 export const htmlToMarkdown = () => '';
 export class Plugin {}
 export class PluginSettingTab { name = ''; }
-export class ItemView {}
+export class ItemView {
+  constructor(leaf) {
+    this.leaf = leaf;
+    this.containerEl = leaf.containerEl;
+  }
+  register(callback) { this.leaf.register(callback); }
+}
 export class Modal {}
 export class Notice {}
 export class Menu {}

@@ -1,15 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SmartContext } from '../../items/smart_context.js';
-import { context_item_remove, menus } from './remove.js';
+import { create_context } from '../../test/_smart_context.mjs';
+import { context_add_items } from './context/add_items.js';
+import { menus as open_menus } from './context-item/open.js';
+import { context_item_remove, menus as remove_menus } from './context-item/remove.js';
 
-function create_context(context_items = {}) {
-  return Object.assign(Object.create(SmartContext.prototype), {
-    data: { context_items },
-    emit_event() {},
-    queue_save() {},
-  });
-}
+test('context_add_items ignores invalid input and delegates one complete batch', t => {
+  const items = ['A.md', { key: 'A.md#Heading' }];
+  const result = { accepted: 2 };
+  const add_items = t.mock.fn(() => result);
+  const scope = { add_items };
+
+  assert.equal(context_add_items.call(scope), false);
+  assert.equal(context_add_items.call(scope, { items: [] }), false);
+  assert.equal(context_add_items.call(scope, { items: 'A.md' }), false);
+  assert.equal(add_items.mock.callCount(), 0);
+  assert.equal(context_add_items.call(scope, { items }), result);
+  assert.equal(add_items.mock.callCount(), 1);
+  assert.equal(add_items.mock.calls[0].arguments[0], items);
+});
+
+test('Open item menu defers to the source menu for source-backed items', () => {
+  const menu = open_menus['context_item:action_menu'];
+  assert.equal(menu.when.call({ scope: { item_ref: null } }), true);
+  assert.equal(menu.when.call({ scope: { item_ref: { key: 'Notes/Plan.md' } } }), false);
+});
 
 test('standalone removal uses the originating collection instead of a changed environment owner', async () => {
   const owner = create_context({ 'notes/a.md#Heading': {}, 'notes/b.md': {} });
@@ -96,7 +111,7 @@ test('disabled removal preserves the Builder handler and never mutates', async t
   }), false);
   assert.equal(disabled_called, true);
   assert.equal(await context_item_remove.call(item, { remove_disabled: true }), false);
-  assert.equal(menus['context_item:action_menu'].disabled.call({ params: { remove_disabled: true } }), true);
+  assert.equal(remove_menus['context_item:action_menu'].disabled.call({ params: { remove_disabled: true } }), true);
   assert.equal(on_remove.mock.callCount(), 0);
 });
 

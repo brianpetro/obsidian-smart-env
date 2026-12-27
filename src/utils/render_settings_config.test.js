@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SecretComponent, Setting } from 'obsidian';
+import { resolve_group_settings_config } from './settings_config_utils.js';
 import {
   create_settings_group_rerender,
   render_settings_config,
@@ -14,6 +15,22 @@ function create_test_element() {
     addClass() {},
   };
 }
+
+test('settings resolve named and default groups for objects and scoped functions', () => {
+  const scope = { group_name: 'Scoped' };
+  const config = owner => ({
+    foo: { type: 'text', group: owner.group_name },
+    bar: { type: 'number' },
+  });
+  for (const input of [config(scope), config]) {
+    assert.deepEqual(resolve_group_settings_config(input, scope, 'Scoped', 'Settings'), {
+      foo: { type: 'text', group: 'Scoped' },
+    });
+    assert.deepEqual(resolve_group_settings_config(input, scope, 'Settings', 'Settings'), {
+      bar: { type: 'number' },
+    });
+  }
+});
 
 test('resolve all settings once and refresh only the live, changed group', () => {
   const original = Setting.prototype.addDropdown;
