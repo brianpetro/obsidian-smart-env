@@ -39,7 +39,7 @@
   },
   "devDependencies": {
     "eslint": "^9.39.4",
-    "eslint-plugin-obsidianmd": "latest",
+    "eslint-plugin-obsidianmd": "^0.6.0",
     "globals": "^17.6.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.59.3"
