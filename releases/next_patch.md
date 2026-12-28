@@ -144,3 +144,6 @@ Improved: smart secrets initialization and plugin browsing for better UX during 
 - Browse Smart Plugins becomes interactive sooner, without waiting for plugin descriptions to finish rendering.
 - Slow or failed Markdown rendering no longer prevents other plugins and their controls from appearing.
 - Improved reliability when refreshing or closing the plugin browser during rendering.
+
+
+3.1.8
