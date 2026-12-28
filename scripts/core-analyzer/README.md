@@ -1,10 +1,14 @@
 # Core plugin type checks
 
-Run this check against the same sibling source revisions when comparing results. The reference uses the December 26, 2026 no-dist snapshot with the two verified Connections checkout differences. The obsolete HTML empty-state helper is absent and the current Markdown helper supplies the message. The three application repositories retain their JavaScript, JSDoc, esbuild and AVA workflows. No application dependency, release workflow, manifest or runtime code changed.
+Run this check against the same sibling source revisions when comparing results. The reference uses the December 26, 2026 no-dist snapshot with the two verified Connections checkout differences. The obsolete HTML empty-state helper is absent and the current Markdown helper supplies the message. The three application repositories retain their JavaScript, JSDoc, esbuild and AVA workflows. Phase 3A.1 changes the Connections display migration and Smart Context UI. Dependencies, release workflows, manifests and analyzer settings are unchanged.
 
 ## Reproduce the baseline
 
-Merge the update into the existing repositories under `~/Documents/`, preserving unrelated files. If the locked dependencies are already installed, run `npm test` from this directory. Keep `jsbrains` alongside `obsidian-smart-env`, `smart-connections-obsidian`, `smart-context-obsidian` and `smart-lookup-obsidian`. Apply the JSBrains and host files together. This update assumes the three plugin analyzer configurations from the Windows baseline are already installed. The analyzer finds these repositories relative to its own location, so any common parent works.
+The JSDoc update applies to the native-selector Phase 3A.1 release. Merge the changed files under `~/Documents/`. Keep `jsbrains`, `obsidian-smart-env`, `smart-connections-obsidian`, `smart-context-obsidian` and `smart-lookup-obsidian` in the same parent folder. The update preserves the native release's `baseline.json` byte for byte. Its SHA-256 is `322f538f63c750baadc28db63186b54022692387f69c919f19248f5d6db266d5`.
+
+If starting from Phase 2, use the full Phase 2 to JSDoc package. It includes the migration, tree changes and baseline from the native release. The first experimental Phase 3A.1 release also installed `context_dom.js` and `context_dom.test.js` in `smart-context-obsidian/src/utils/`. Remove those two obsolete files if left over from that release.
+
+With the analyzer dependencies installed, run `npm test` from this directory. The expected total is 364 TypeScript diagnostics across 151 inputs. Review any differences before refreshing the baseline.
 
 For a clean install use Node 24 and npm 11. The reference run used Node 24.24.0 and npm 11.21.3. These commands work in PowerShell as well as POSIX shells.
 
@@ -25,6 +29,45 @@ Only this private development package needs installation. Use its lockfile. The 
 | `npm run baseline` | Explicitly replace `baseline.json` after reviewing the before and after reports. Rerun `npm test` and commit the reviewed change with its cause. |
 
 Do not automate the refresh in CI. A per-file entry is `[0]` for no findings or `[count, sha256]` for a sorted list of diagnostic severity, code, normalized message and trimmed source line. This catches same-count replacements with different evidence and tolerates line shifts. The shared checks record member and consumer results separately.
+
+## Phase 3A.1 results with native selectors
+
+| Plugin | Checked files before / after | TypeScript before / after | ESLint errors before / after | Warnings before / after |
+|---|---:|---:|---:|---:|
+| Connections | 67 / 67 | 160 / 142 | 47 / 47 | 2,544 / 2,521 |
+| Context | 66 / 66 | 324 / 203 | 21 / 21 | 2,804 / 2,784 |
+| Lookup | 18 / 18 | 19 / 19 | 9 / 9 | 18 / 18 |
+| **Total** | **151 / 151** | **503 / 364** | **77 / 77** | **5,366 / 5,323** |
+
+All 151 original inputs remain. The shared declaration check still covers 33 members with zero failures and zero consumer diagnostics. No new TypeScript findings or lint errors appeared.
+
+| Owner | Affected file | TypeScript removed |
+|---|---|---:|
+| Connections migration | `migrations/migrate_connections_display_settings.js` | 18 |
+| Context, under `src/components/smart-context/` | `builder_view_header.js` | 52 |
+| Context | `list_item.js` | 38 |
+| Context | `builder.js` | 20 |
+| Context | `list.js` | 5 |
+| Context | `builder_tree.js` | 5 |
+| Context | `rules_list.js` | 1 |
+
+Each migration row has three string keys followed by a boolean. Keeping those types separate prevents the boolean from being inferred as an index. The layout defaults, precedence and cleanup order are unchanged.
+
+### JSDoc revision
+
+The five Context components use native selectors and keep the original selector strings. A nullable JSDoc annotation tells the checker which control the component's own HTML renders. The 11 optional dashboard controls are constants again. Nested delete buttons can be undefined when their parent is absent. Event handlers, icon calls and required groups handle absence where it matters. No selector wrapper or shared HTML tag predicate remains.
+
+The description editor and the New Context action still validate the first match and its namespace before binding. The first fails if the required textarea is invalid and the second skips an invalid optional button. The remaining controls trust the component's markup. Missing required groups still throw, with a group-level message. An unexpected tag on an otherwise present control is no longer universally rejected. Keep the JSDoc and `src/components/smart-context/markup.test.js` in sync when changing the templates. This is a test-time check for first-party markup, unsuitable for untrusted HTML.
+
+In this revision all 5,764 recorded findings match the native-selector baseline by plugin, file, severity, rule or compiler code, normalized message and trimmed source line, including repetitions. The production inventory, dependency versions, shared contract results, and registered rules are unchanged. The local test run passed 103 Smart Context AVA tests with host stubs, 26 Connections migration tests and 28 independent behavior comparisons. This did not run the Obsidian desktop app.
+
+Across the two plugins, 45 prior lint warning fingerprints disappeared and two appeared. One is the existing header replacement warning on a changed line in `builder.js`. One exposes the untyped settings argument in `smart-connections-obsidian/src/collections/connections_lists.js`. The net reduction of 43 comprises 24 unsafe member accesses, 11 calls, seven assignments and one argument. These warnings overlap the compiler findings and should be counted separately.
+
+### Community review
+
+This baseline is a local comparison. Obsidian applies its own [scanner rules and severity levels](https://github.com/obsidianmd/eslint-plugin/blob/master/docs/configuration.md#community-plugin-scanner-configuration). Type-aware checks can use the JavaScript project's configuration and JSDoc when dependencies resolve. The newest review layer enables unsafe-operation warnings that older layers may skip. The 139 fewer TypeScript diagnostics do not imply 139 fewer hosted findings.
+
+The [Core scanner plan](SCANNER-PLAN.md) orders the remaining work by review risk and lists the affected files. Start with Obsidian's **Review branch** preview and the three `no-unsanitized/property` sites in Connections. Those repairs are a separate change with a separately reviewed baseline.
 
 ## Phase 2 results
 
@@ -74,11 +117,4 @@ The package that enforces a rule owns it. Portable contracts belong in JSBrains.
 
 ### Follow-up order
 
-These estimates express engineering judgment about the likelihood of removing repeated errors.
-
-| Outcome | Impact likelihood | Why and how | Good enough | Best |
-|---|---:|---|---|---|
-| Establish when services are available | 90% | Several consumers assume optional services are ready. Trace construction in `jsbrains/smart-collections/collection.js` and `item.js`. Narrow the type only after initialization or check for absence. | The six new Core availability errors are resolved with tests for missing services. | Constructors and loaded instances each expose their actual capabilities. |
-| Type concrete host and plugin calls | 85% | The generic modal constructor loses the actual signature. Derive it from Context's own modal. Prove host parity before retiring Lookup's nine ambient host declarations. | The modal accepts its real scope and exposes `open()`. Invalid uses fail. | All three plugins consume host-owned definitions without duplicated host declarations. |
-
-Smart Templates, Pro and embedding behavior are outside this change.
+Use [SCANNER-PLAN.md](SCANNER-PLAN.md) for the current sequence. Review evidence, severity, package ownership and behavior determine priority. Keep Smart Templates, Pro and embedding implementation changes outside this work.

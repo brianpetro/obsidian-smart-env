@@ -16,16 +16,15 @@
   "plugins": {
     "smart-connections-obsidian": {
       "minAppVersion": "1.8.7",
-      "typescript": 160,
+      "typescript": 142,
       "errors": 47,
-      "warnings": 2544,
+      "warnings": 2521,
       "by_code": {
-        "TS2538": 18,
-        "@typescript-eslint/no-unsafe-assignment": 457,
-        "@typescript-eslint/no-unsafe-member-access": 1292,
         "@typescript-eslint/no-unsafe-return": 112,
-        "@typescript-eslint/no-unsafe-argument": 140,
+        "@typescript-eslint/no-unsafe-argument": 141,
         "@typescript-eslint/no-unsafe-call": 531,
+        "@typescript-eslint/no-unsafe-member-access": 1273,
+        "@typescript-eslint/no-unsafe-assignment": 452,
         "TS2532": 3,
         "TS2339": 83,
         "@typescript-eslint/no-deprecated": 8,
@@ -58,8 +57,8 @@
       },
       "files": {
         "migrations/migrate_connections_display_settings.js": [
-          43,
-          "36f676fb4b21e3ec31fad1cb02fcedfde1aeedb17cfcdb1e3e92d17c5dfe96c5"
+          1,
+          "7a3527a2a4fccb2a8dc37e7198ad11d691e164a1d0b972da369ce14e757f2da4"
         ],
         "migrations/migrate_hidden_connections.js": [
           21,
@@ -161,8 +160,8 @@
           "05538d2ac29e802e856e7fdef98f01811d8aa4b93e9d67bce7d76c0dfc2f883e"
         ],
         "src/collections/connections_lists.js": [
-          84,
-          "032af9828d07b604a16f8fe02bcab1e32c5e91c399221080fc246a29ecdff6a6"
+          85,
+          "a2a3af07ac72dd12a2a469e450ef56d547cb6921f2fe4ad5e294290bc64707d8"
         ],
         "src/components/connections-graph/v1.js": [
           492,
@@ -320,19 +319,19 @@
     },
     "smart-context-obsidian": {
       "minAppVersion": "1.8.7",
-      "typescript": 324,
+      "typescript": 203,
       "errors": 21,
-      "warnings": 2804,
+      "warnings": 2784,
       "by_code": {
-        "@typescript-eslint/no-unsafe-assignment": 530,
-        "@typescript-eslint/no-unsafe-member-access": 1298,
+        "@typescript-eslint/no-unsafe-assignment": 528,
+        "@typescript-eslint/no-unsafe-member-access": 1293,
         "@typescript-eslint/no-unsafe-return": 163,
-        "@typescript-eslint/no-unsafe-call": 541,
-        "@typescript-eslint/no-unsafe-argument": 226,
-        "TS2339": 173,
+        "@typescript-eslint/no-unsafe-call": 530,
+        "@typescript-eslint/no-unsafe-argument": 224,
+        "TS2339": 108,
         "@typescript-eslint/no-unused-vars": 6,
         "TS2571": 7,
-        "TS2345": 15,
+        "TS2345": 10,
         "TS2307": 1,
         "TS2741": 2,
         "import/no-extraneous-dependencies": 1,
@@ -345,12 +344,10 @@
         "obsidianmd/ui/sentence-case": 7,
         "@typescript-eslint/no-floating-promises": 10,
         "TS18046": 12,
-        "TS2531": 1,
-        "TS18047": 49,
         "TS18048": 9,
         "obsidianmd/prefer-active-doc": 33,
         "TS2349": 4,
-        "TS2322": 10,
+        "TS2322": 9,
         "@typescript-eslint/no-misused-promises": 9,
         "TS2416": 4,
         "TS2515": 1,
@@ -475,8 +472,8 @@
           "49962ad434bcab782bf325990a98d7275e7c90a64b3f176a4151cacc3865e314"
         ],
         "src/components/smart-context/builder.js": [
-          203,
-          "8e3ff6894b33b392bf974cf7554ee50aca3f2bf58c65d13a8959be2eecfb585a"
+          183,
+          "61f2aa955b45452d2a21e78c96cfb2fc5272e2e8ece5bda6b7f1891336e72a4b"
         ],
         "src/components/smart-context/builder_primary_control.js": [
           114,
@@ -487,24 +484,24 @@
           "322616d74bbeab912b33db7f5bf79bc982c904ce3a31eb0e0902bfe6f0df45b4"
         ],
         "src/components/smart-context/builder_tree.js": [
-          384,
-          "7d4fb9e18c44e916ef1d0fc7379260be875e7fc95b4ea2aac45192b41450830e"
+          372,
+          "11af28e15d47d85d2da5cb94ff1ca0d3f39e5dab5fe53dc63315dd485ee5d211"
         ],
         "src/components/smart-context/builder_view_header.js": [
-          72,
-          "f41d4b1d8e5eb519c29e319acf415c249d576388a5890d48eb1e0ff3381d5732"
+          16,
+          "645353f97c686f9e4ec10d6aa2fa788689d595acd8f2ddc4542afe2d4cdf09a2"
         ],
         "src/components/smart-context/list.js": [
-          97,
-          "64df2011db4b84c34a20f3c5c9cd8105b8ce7525b8935b9959b3dae49222d304"
+          92,
+          "821ff0a770d70be5047b3a74d69461320bc9359e10255ea550fc23d98869f335"
         ],
         "src/components/smart-context/list_item.js": [
-          148,
-          "fe97d5adf1c87dd98adcdc00c0a6fb052c4f504cd082123abb74b5229d58981e"
+          102,
+          "e54eaffbe4baa82ce26f7a76654d9dab3af5ec95479419c8fb8b500f5572395e"
         ],
         "src/components/smart-context/rules_list.js": [
-          118,
-          "98d0db45aab6df4cfc2ced6d3cdfed3c97d1bda79029f1a64eb09fd7686d5d6c"
+          116,
+          "59c3d6b98400ff5cd4f1fec4248049dc5fa3e5ec02f9fab6b1afaa79b48a8c12"
         ],
         "src/components/smart-context/settings_tab.js": [
           23,
