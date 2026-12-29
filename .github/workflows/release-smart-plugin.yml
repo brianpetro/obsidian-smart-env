@@ -211,7 +211,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ ! -s releases/latest_release.md ]; then
-            echo "::error::Missing committed releases/latest_release.md. Run releases/run_format_release_notes.js before dispatching this workflow."
+            echo "::error::Missing committed releases/latest_release.md. Run npm run prepare-release and commit releases/latest_release.md before dispatching this workflow."
             exit 1
           fi
 
